@@ -998,7 +998,7 @@
     "reference": "Brown_2020",
     "anion_charge": -3,
     "brown_code": "a",
-    "reason": "replaced in 2.0.51 by Gagne (2021), Chem. Sci. 12, 4599, Table 1 (R0 1.742, b 0.422, B fixed to 0.399, 58 polyhedra): Gagne's fits to the nitride survey Eir reads for its bond lengths come first for N(3-) where they rest on at least 10 polyhedra (#77); was Brown_2020 (Brown code a)"
+    "reason": "replaced in 2.0.51 by Gagne (2021), Chem. Sci. 12, 4599, Table 1 (R0 1.742, b 0.422, B fixed to its mean over all families, 0.422, 58 polyhedra): Gagne's fits to the nitride survey Eir reads for its bond lengths come first for N(3-) where they rest on at least 10 polyhedra (#77); was Brown_2020 (Brown code a)"
   },
   "('P', 5, 'N')": {
     "r0": 1.704,

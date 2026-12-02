@@ -102,8 +102,11 @@ def read_softnc1(path):
     return out
 
 
+# Fit routes, Table 1 notes a to c and the ESI. Note c gives route 3 as
+# 'B fixed to 0.399'; the ESI defines it as B fixed to its mean over all
+# families combined, 0.422 A, and every route-3 row has b = 0.422.
 G21_FIT = {'': 'refined', '1': 'R0 fixed to its predicted value',
-           '2': 'B fixed to its family average', '3': 'B fixed to 0.399'}
+           '2': 'B fixed to its family average', '3': 'B fixed to its mean over all families, 0.422'}
 
 
 G21_REPLACE, G21_FILL = 10, 3

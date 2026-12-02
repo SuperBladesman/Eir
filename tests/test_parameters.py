@@ -207,7 +207,7 @@ def test_well_sampled_nitride_pairs_take_gagne_2021(table):
     assert all(v['n_polyhedra'] >= 3 for v in g21.values())
     assert {v['gagne2021_fit'] for v in g21.values()} <= {
         'refined', 'R0 fixed to its predicted value', 'B fixed to its family average',
-        'B fixed to 0.399'}
+        'B fixed to its mean over all families, 0.422'}
     # a pair Eir could not assess before, and one it replaced
     w = table["('W', 6, 'N')"]
     assert (w['r0'], w['b'], w['n_polyhedra']) == (2.026, 0.399, 27)

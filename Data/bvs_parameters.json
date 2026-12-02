@@ -7244,7 +7244,7 @@
     "b": 0.422,
     "reference": "Gagne2021",
     "anion_charge": -3,
-    "gagne2021_fit": "B fixed to 0.399",
+    "gagne2021_fit": "B fixed to its mean over all families, 0.422",
     "n_polyhedra": 58
   },
   "('Si', 4, 'O')": {
