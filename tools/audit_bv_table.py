@@ -30,6 +30,9 @@ taken from elsewhere are listed in NOT_IN_BROWN_2020 with their values:
 Fe4+-O from Brown (2009), Table 2, and Np4+-O from Gilson and Burns (2021),
 Coord. Chem. Rev. 445, 213994, section 2.3.
 
+One row of Brown's file is read differently, as BROWN_CORRECTIONS records:
+his second Pm3+-Cl row from Zachariasen (1978), R0 2.82, is Pm3+-I (#85).
+
 Brese and O'Keeffe's (1991) rows that Brown lists with the cation's valence
 unstated (valence 9 in the file, code 'b') are used, from 2.0.50 (#13), only
 for an element with one valence, both in Data/common_oxidation_states.json and
@@ -67,6 +70,11 @@ EXCLUDED = ROOT / 'Data' / 'bvs_parameters_excluded.json'
 EIR_ANION = {'O': -2, 'F': -1, 'Cl': -1, 'Br': -1, 'I': -1, 'S': -2, 'Se': -2,
              'Te': -2, 'N': -3, 'P': -3, 'As': -3, 'H': -1, 'C': -4, 'Si': -4,
              'B': -3}
+# Rows of Brown's file read differently, with the reason (#85): the second
+# Zachariasen (1978) Pm(3+)-Cl row sits where I comes in his F, Cl, Br, I
+# order for each lanthanide, and its R0 lies between his Nd(3+)-I (2.84) and
+# Sm(3+)-I (2.80). Keyed (cation, valence, anion, anion charge, R0, b, code).
+BROWN_CORRECTIONS = {('Pm', 3, 'Cl', -1, 2.82, 0.40, 'p'): 'I'}
 NOT_IN_BROWN_2020 = {"('Fe', 4, 'O')": ('Brown_2009_Table2_ref54', 1.78, 0.37),
                      "('Np', 4, 'O')": ('GilsonBurns2021', 2.054, 0.417)}
 
@@ -137,6 +145,7 @@ def main(bvparm, softnc1=None, gagne2021=None):
                 r = (int(t[3]), float(t[4]), float(t[5]), t[6])
             except ValueError:
                 continue
+            t[2] = BROWN_CORRECTIONS.get((t[0], int(t[1]), t[2]) + r, t[2])
             rows[(t[0], int(t[1]), t[2])].append(r)
             # Brown's details column: '?' or 'unchecked' is no restriction
             d = ' '.join(t[7:]).strip("'\" ")
