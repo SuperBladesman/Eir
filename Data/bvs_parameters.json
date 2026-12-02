@@ -5821,6 +5821,14 @@
     "anion_charge": -1,
     "brown_code": "p"
   },
+  "('Pm', 3, 'I')": {
+    "r0": 2.82,
+    "b": 0.4,
+    "reference": "Brown_2020",
+    "anion_charge": -1,
+    "brown_code": "p",
+    "brown_row_corrected": "bvparm2020 labels this row Pm(3+)-Cl(1-), a second Zachariasen (1978) Pm-Cl row; it sits where I comes in his F, Cl, Br, I order for each lanthanide, and its R0 lies between his Nd(3+)-I (2.84 A) and Sm(3+)-I (2.80 A), so it is read as Pm(3+)-I (#85)"
+  },
   "('Po', 4, 'F')": {
     "r0": 2.38,
     "b": 0.37,

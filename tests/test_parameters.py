@@ -242,3 +242,23 @@ def test_every_cation_shannon_lists_has_a_radius(tmp_path):
     assert r.evidence.startswith('Fe(4') and 'estimate' in r.evidence, r.evidence
     fe = r.sites[r.sites['element'] == 'Fe'].iloc[0]
     assert abs(float(fe['bvs']) - 4.0) < 0.4
+
+
+def test_brown_s_misfiled_pm_iodide_row_is_read_as_pm_i(table, tmp_path):
+    # bvparm2020 lists Zachariasen's Pm3+-I row (R0 2.82) as a second
+    # Pm3+-Cl row (#85). Pm-Cl keeps 2.45; Pm-I takes 2.82 and says why.
+    pmcl, pmi = table["('Pm', 3, 'Cl')"], table["('Pm', 3, 'I')"]
+    assert (pmcl['r0'], pmcl['b'], pmcl['brown_code']) == (2.45, 0.4, 'p')
+    assert (pmi['r0'], pmi['b'], pmi['brown_code'], pmi['anion_charge']) == (2.82, 0.4, 'p', -1)
+    assert '#85' in pmi['brown_row_corrected']
+    # ReO3-type PmI3 at the bond length that sums to 3 is assessed, not R1
+    d = 2.82 - 0.40 * __import__('math').log(0.5)
+    from test_reading import cif
+    p = tmp_path / 'pmi3.cif'
+    p.write_text(cif('pmi3', (2 * d,) * 3 + (90, 90, 90), 'P m -3 m',
+                     [('Pm1', 'Pm3+', 0, 0, 0, 1), ('I1', 'I1-', 0.5, 0, 0, 1)],
+                     [('Pm3+', 3), ('I1-', -1)]))
+    r = eir.check(p)
+    assert r.code != 'R1', r.evidence
+    pm = r.sites[r.sites['element'] == 'Pm'].iloc[0]
+    assert abs(float(pm['bvs']) - 3.0) < 0.02, pm['bvs']
