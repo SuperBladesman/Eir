@@ -140,13 +140,13 @@
           "from": "Gagne's mean Sn(2+)-O bond length at CN 4, 2.2812 A over 6 polyhedra, less O(2-) at CN 4, 1.38 A. Shannon (1976) does not list Sn(2+); NRM chose this source on #69, 25 Nov 2026"
         },
         "5": {
-          "radius": 1.089,
+          "radius": 1.071,
           "was": null,
-          "gagne_mean": 2.4688,
-          "n_polyhedra": 6,
+          "gagne_mean": 2.4513,
+          "n_polyhedra": 5,
           "anion_cn": 4,
           "anion_radius": 1.38,
-          "from": "Gagne's mean Sn(2+)-O bond length at CN 5, 2.4688 A over 6 polyhedra, less O(2-) at CN 4, 1.38 A. Shannon (1976) does not list Sn(2+); NRM chose this source on #69, 25 Nov 2026"
+          "from": "Gagne's mean Sn(2+)-O bond length at CN 5, 2.4513 A over 5 polyhedra, less O(2-) at CN 4, 1.38 A. Shannon (1976) does not list Sn(2+); NRM chose this source on #69, 25 Nov 2026. 1.089 until 2.0.51, from the spreadsheet's 2.4688 A over 6 polyhedra, which the paper's raw bond lengths do not reproduce (#79)"
         },
         "6": {
           "radius": 1.108,
