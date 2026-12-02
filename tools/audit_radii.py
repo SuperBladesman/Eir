@@ -22,7 +22,9 @@ Every cation entry must be, by the rule agreed on #69:
     file, as recorded.
 
 and every CN Shannon lists for a cation the file holds must be in the file,
-so that a CN he does not list borrows his nearest. Where he gives several
+so that a CN he does not list borrows his nearest. From 2.0.51 (#78) every
+cation he lists must be in the file too, D+ excepted (Eir reads deuterium as
+H): 15 were missing, Fe(4+) among them. Where he gives several
 values at one CN (square-planar, pyramidal, low or high spin), any of them
 passes: the rule's preference applies when a value is chosen, and entries
 that already held one of his were kept. Exits 1 if any entry breaks the rule. pymatgen labels square-planar and
@@ -40,6 +42,9 @@ GAGNE = ROOT / 'Data' / 'gagne_bond_lengths.json'
 ROMAN = {'I': 1, 'II': 2, 'III': 3, 'IV': 4, 'V': 5, 'VI': 6, 'VII': 7,
          'VIII': 8, 'IX': 9, 'X': 10, 'XI': 11, 'XII': 12, 'XIV': 14}
 
+
+# Shannon lists D(+), deuterium; Eir reads it as H, so the file does not hold it
+NOT_HELD = {'D'}
 
 # pymatgen files Shannon's Eu(3+) at CN VII (1.01 A) under a blank charge;
 # his table gives it as Eu(3+)
@@ -168,6 +173,12 @@ def main(argv):
         want = preferred(lab[(el, q, c)]) if (el, q, c) in lab else None
         if want is None or round(r, 3) != want or held is None or round(held, 3) != want:
             cations.append(((el, q, c), held, [want, 'as #69 prefers; recorded ' + str(r)]))
+    # #78: every cation Shannon lists is in the file (D+ excepted: Eir reads
+    # deuterium as H)
+    for (el, q) in sorted({(e, v) for (e, v, c) in ref if v > 0}):
+        if el not in NOT_HELD and str(q) not in table.get(el, {}):
+            missing.append((el, q, min(c for (e, v, c) in ref if (e, v) == (el, q)),
+                            'Shannon lists the ion; the file does not hold it'))
     for (el, q, c) in sorted(ref):
         if q < 0 and str(c) not in table.get(el, {}).get(str(q), {}):
             fails.append(((el, q, c), None, sorted(ref[(el, q, c)])))

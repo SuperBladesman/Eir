@@ -1,0 +1,175 @@
+"""Where a structure's valences come from (#67).
+
+A pair with no bond valence parameters is NOT_ASSESSED (R1) however the file
+is written, and a valence nobody stated can flag but never certify (M15).
+"""
+import pytest
+
+import eir
+
+ROCKSALT = {'RaO': ('Ra', 2, 5.40), 'MnO': ('Mn', 2, 4.445)}
+
+
+def rocksalt(name, mode, formula=False):
+    m, q, a = ROCKSALT[name]
+    if mode == 'stated':
+        tm, tx, loop = f'{m}{q}+', 'O2-', [f'{m}{q}+ {q}', 'O2- -2']
+    elif mode == 'zero':
+        tm, tx, loop = f'{m}0+', 'O0+', [f'{m}0+ 0', 'O0+ 0']
+    else:
+        tm, tx, loop = m, 'O', []
+    s = [f'data_{name}'] + [f'_cell_length_{x} {a}' for x in 'abc'] + [
+        f'_cell_angle_{x} 90' for x in ('alpha', 'beta', 'gamma')]
+    if formula:
+        s.append(f"_chemical_formula_sum '{m} O'")
+    s.append("_symmetry_space_group_name_H-M 'F m -3 m'")
+    if loop:
+        s += ['loop_', '_atom_type_symbol', '_atom_type_oxidation_number'] + loop
+    s += ['loop_', '_atom_site_label', '_atom_site_type_symbol',
+          '_atom_site_fract_x', '_atom_site_fract_y', '_atom_site_fract_z',
+          '_atom_site_occupancy',
+          f'{m}1 {tm} 0 0 0 1', f'O1 {tx} 0.5 0.5 0.5 1']
+    return '\n'.join(s) + '\n'
+
+
+def gei2(stated=False, formula=False):
+    t, x = ('Ge2+', 'I1-') if stated else ('Ge', 'I')
+    s = ['data_gei2', '_cell_length_a 4.13', '_cell_length_b 4.13',
+         '_cell_length_c 6.79', '_cell_angle_alpha 90', '_cell_angle_beta 90',
+         '_cell_angle_gamma 120']
+    if formula:
+        s.append("_chemical_formula_sum 'Ge I2'")
+    s.append("_symmetry_space_group_name_H-M 'P -3 m 1'")
+    if stated:
+        s += ['loop_', '_atom_type_symbol', '_atom_type_oxidation_number',
+              'Ge2+ 2', 'I1- -1']
+    s += ['loop_', '_atom_site_label', '_atom_site_type_symbol',
+          '_atom_site_fract_x', '_atom_site_fract_y', '_atom_site_fract_z',
+          '_atom_site_occupancy', f'Ge1 {t} 0 0 0 1', f'I1 {x} 0.33333 0.66667 0.25 1']
+    return '\n'.join(s) + '\n'
+
+
+def run(tmp_path, text, name='x.cif', ox=None):
+    p = tmp_path / name
+    p.write_text(text)
+    return eir.check(p, oxidation_states=ox)
+
+
+@pytest.mark.parametrize('mode', ['stated', 'absent', 'zero'])
+def test_a_pair_with_no_parameters_is_r1_however_written(tmp_path, mode):
+    # Ra-O has no parameters at any valence. Written without charges, or as
+    # Ra0+ O0+, it was EXPUNGE (P, 'No M-X bonds found') until 2.0.51.
+    r = run(tmp_path, rocksalt('RaO', mode))
+    assert (r.tier, r.code) == ('NOT_ASSESSED', 'R1'), (r.tier, r.code, r.evidence)
+
+
+@pytest.mark.parametrize('mode', ['absent', 'zero'])
+def test_mno_with_no_valence_is_flag_and_names_it(tmp_path, mode):
+    r = run(tmp_path, rocksalt('MnO', mode))
+    assert (r.tier, r.code, r.reason) == ('FLAG', 'M15', 'valence_assumed')
+    assert r.evidence.startswith('Mn taken as +2'), r.evidence
+    assert set(r.sites['bvs_valence_source']) == {'database'}
+
+
+def test_mno_stated_or_given_is_judged_in_full(tmp_path):
+    assert run(tmp_path, rocksalt('MnO', 'stated')).tier == 'ACCEPT'
+    r = run(tmp_path, rocksalt('MnO', 'absent'), name='y.cif',
+            ox={'Mn': 2, 'O': -2})
+    assert r.tier == 'ACCEPT'
+
+
+def test_gei2_with_no_valence_is_flag_and_says_the_formula_does_not_balance(tmp_path):
+    # Ge's one usual valence is +4, which GeI2 does not balance
+    r = run(tmp_path, gei2())
+    assert (r.tier, r.code) == ('FLAG', 'M15')
+    assert r.evidence.startswith('Ge taken as +4') and 'sums to' not in r.evidence
+    r = run(tmp_path, gei2(formula=True), name='y.cif')
+    assert (r.tier, r.code) == ('FLAG', 'M15')
+    assert 'the formula Ge I2 sums to +2' in r.evidence, r.evidence
+    # stated, it is judged on its estimate as before
+    r = run(tmp_path, gei2(stated=True), name='z.cif')
+    assert (r.tier, r.code) == ('FLAG', 'M13')
+
+
+def test_a_balanced_formula_is_not_remarked_on(tmp_path):
+    r = run(tmp_path, rocksalt('MnO', 'absent', formula=True))
+    assert r.code == 'M15' and 'sums to' not in r.evidence
+
+
+def poly(x_el, d, formula=False, a=7.0):
+    # a cubic Ba-XO4 test cell, XO4 tetrahedron at the origin, X-O = d
+    x = round(d / (a * 3 ** 0.5), 5)
+    s = ['data_poly'] + [f'_cell_length_{c} {a}' for c in 'abc'] + [
+        f'_cell_angle_{c} 90' for c in ('alpha', 'beta', 'gamma')]
+    if formula:
+        s.append(f"_chemical_formula_sum 'Ba {x_el} O4'")
+    s += ["_symmetry_space_group_name_H-M 'P -4 3 m'", 'loop_', '_atom_site_label',
+          '_atom_site_type_symbol', '_atom_site_fract_x', '_atom_site_fract_y',
+          '_atom_site_fract_z', '_atom_site_occupancy', 'Ba1 Ba 0.5 0.5 0.5 1',
+          f'{x_el}1 {x_el} 0 0 0 1', f'O1 O {x} {x} {x} 1']
+    return '\n'.join(s) + '\n'
+
+
+def test_a_polyanion_centre_is_assumed_positive(tmp_path):
+    # Lowest first, S was taken as S(2-) at the centre of a sulfate and the
+    # site came out R1, 'S(-2) to O'. It takes the first positive valence.
+    r = run(tmp_path, poly('S', 1.47, formula=True))
+    s = r.sites.set_index('element')
+    assert float(s.loc['S', 'bvs_valence']) == 6, s.loc['S', 'bvs_valence']
+    assert r.tier == 'FLAG' and set(r.sites['pgrm_code']) == {'M15'}, (r.code, r.evidence)
+    assert 'R1' not in set(r.sites['pgrm_code'])
+
+
+def test_an_element_with_no_usual_valence_says_so(tmp_path):
+    # Np has no usual valence listed: R1 says there was none to assume,
+    # rather than summing Np(0); stated, it is assessed
+    s = rocksalt('MnO', 'absent').replace('Mn', 'Np').replace('4.445', '4.90')
+    r = run(tmp_path, s)
+    assert (r.code, r.reason) == ('R1', 'no_valence_to_assume'), (r.code, r.reason, r.evidence)
+    assert r.evidence.startswith('Np: the file states no usable valence')
+    r = run(tmp_path, s, name='y.cif', ox={'Np': 2, 'O': -2})
+    assert r.reason != 'no_valence_to_assume' and r.code != 'M15'
+
+
+def test_a_pair_with_no_parameters_at_its_usual_valence_is_r1(tmp_path):
+    # Pm's usual valence is +3, and no Pm-O parameters exist at any valence:
+    # without charges the pair was dropped and the file EXPUNGE (P)
+    for mode, name in (('absent', 'x.cif'), ('zero', 'y.cif'), ('stated', 'z.cif')):
+        s = rocksalt('MnO', mode).replace('Mn2+', 'Pm3+').replace('Mn0+', 'Pm0+').replace(
+            'Mn', 'Pm').replace(' 2\n', ' 3\n', 1).replace('4.445', '5.1')
+        r = run(tmp_path, s, name=name)
+        assert (r.code, r.reason) == ('R1', 'no_bond_valence_parameters'), (mode, r.code, r.evidence)
+
+
+def test_what_counts_as_stated(tmp_path):
+    # charges on the cation's atoms, a fractional valence, or the user's
+    # valence for the cation: not assumed, so not M15; an unstated anion
+    # charge (O as -2) is not flagged
+    def ions(t_mn, t_o, loop=None):
+        s = ['data_mno'] + [f'_cell_length_{c} 4.445' for c in 'abc'] + [
+            f'_cell_angle_{c} 90' for c in ('alpha', 'beta', 'gamma')] + [
+            "_symmetry_space_group_name_H-M 'F m -3 m'"]
+        if loop:
+            s += ['loop_', '_atom_type_symbol', '_atom_type_oxidation_number'] + loop
+        s += ['loop_', '_atom_site_label', '_atom_site_type_symbol', '_atom_site_fract_x',
+              '_atom_site_fract_y', '_atom_site_fract_z', '_atom_site_occupancy',
+              f'Mn1 {t_mn} 0 0 0 1', f'O1 {t_o} 0.5 0.5 0.5 1']
+        return '\n'.join(s) + '\n'
+    assert run(tmp_path, ions('Mn2+', 'O')).code != 'M15'
+    assert run(tmp_path, ions('Mn2.5+', 'O2-', ['Mn2.5+ 2.5', 'O2- -2']), name='f.cif').code != 'M15'
+    assert run(tmp_path, ions('Mn', 'O'), name='u.cif', ox={'Mn': 2}).code != 'M15'
+    # the user gave only the anion: the cation is still assumed
+    assert run(tmp_path, ions('Mn', 'O'), name='a.cif', ox={'O': -2}).code == 'M15'
+
+
+def test_a_noble_gas_guest_stays_out(tmp_path):
+    # Xe0+ in a TiO3 framework was left out before 2.0.51 and still is
+    s = ['data_guest'] + [f'_cell_length_{c} 3.95' for c in 'abc'] + [
+        f'_cell_angle_{c} 90' for c in ('alpha', 'beta', 'gamma')] + [
+        "_symmetry_space_group_name_H-M 'P m -3 m'", 'loop_', '_atom_type_symbol',
+        '_atom_type_oxidation_number', 'Ti4+ 4', 'O2- -2', 'Xe0+ 0', 'loop_',
+        '_atom_site_label', '_atom_site_type_symbol', '_atom_site_fract_x',
+        '_atom_site_fract_y', '_atom_site_fract_z', '_atom_site_occupancy',
+        'Ti1 Ti4+ 0 0 0 1', 'O1 O2- 0.5 0 0 1', 'Xe1 Xe0+ 0.5 0.5 0.5 1']
+    r = run(tmp_path, '\n'.join(s) + '\n')
+    assert 'Xe' not in set(r.sites['element']) and r.code != 'R1', (r.code, r.evidence)

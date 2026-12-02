@@ -602,6 +602,14 @@ def classify_site(row, struct):
     if _pgrm_has_value(_hu):
         return ('R8', 'homopolar_unit', str(_hu).strip())
     if row.get('bvs') is None or _pgrm_f(row.get('bvs')) != _pgrm_f(row.get('bvs')):
+        # v2.0.51 (#67): no valence stated and none to assume (an element
+        # with no usual valence in Data/common_oxidation_states.json: Np, Pu,
+        # Am, Ra, Po and others), so the site was summed at 0
+        if (str(row.get('bvs_valence_source')) in ASSUMED_VALENCE_SOURCES
+                and not _pgrm_f(row.get('bvs_valence'), 0.0)):
+            return ('R1', 'no_valence_to_assume',
+                    f'{row.get("element")}: the file states no usable valence '
+                    f'for it, and Eir has no usual valence to assume')
         return ('R1', 'no_bond_valence_parameters',
                 f'{row.get("element")}({row.get("valence")}) to {row.get("ligand_types")}')
     # v2.0.46: a sum that leaves out a species sharing one of this site's
@@ -669,6 +677,28 @@ def classify_site(row, struct):
     occ = _pgrm_f(row.get('occupancy'), 1.0)
     if occ == 0.0:
         return 'M5', 'zero_occupancy', 'site refined to no atom'
+
+    # v2.0.51 (#67): M15, THE VALENCE WAS ASSUMED. Where neither the file
+    # nor the user states an element's valence (no charges, or ICSD's 0+),
+    # the site is summed at a valence Eir assumed (ASSUMED_VALENCE_SOURCES,
+    # CELL 2). Like an estimate (#11), an assumption can flag but never
+    # certify, so the site is FLAG at best and the code names the valence.
+    # Asked straight after M5, ahead of the other M codes, almost all of
+    # which read the valence. MnO written without charges was ACCEPT on a valence nobody
+    # stated, and GeI2 was summed as Ge(4+), which the formula does not
+    # balance; where the file gives a formula, the evidence says what it
+    # sums to with the valences assumed.
+    if str(row.get('bvs_valence_source')) in ASSUMED_VALENCE_SOURCES:
+        _av = _pgrm_f(row.get('bvs_valence'))
+        if _av != _av:
+            _av = _pgrm_f(row.get('valence'))
+        _q = _pgrm_f(struct.get('assumed_valence_charge'))
+        return ('M15', 'valence_assumed',
+                f'{row.get("element")} taken as {_av:+g}: the file states no '
+                f'usable valence for it'
+                + (f'; with the valences assumed, the formula '
+                   f'{str(struct.get("chemical_formula")).strip()} sums to '
+                   f'{_q:+g}' if _q == _q and abs(_q) > 0.05 else ''))
 
     # v2.0.46: mobile ions on partly filled positions closer than their
     # floor, read as never filled together; see mobile_pair in CELL 1.
@@ -991,9 +1021,10 @@ def classify_pgrm(df):
                   # reason, and the rest are renumbered.
                   # v2.0.50: M14 below M10, which it mirrors for an
                   # estimate; M13, a caveat, after M12 and before M3/M2.
+                  # v2.0.51 (#67): M15, a caveat, directly above M13.
                   'M5': 16, 'M8': 17, 'M11': 18, 'M10': 19, 'M14': 20,
                   'M7': 21, 'M4': 22, 'M1': 23, 'M6': 24, 'M12': 25,
-                  'M13': 26, 'M3': 27, 'M2': 28, '-': 99}
+                  'M15': 26, 'M13': 27, 'M3': 28, 'M2': 29, '-': 99}
     # v2.0.47: among sites failing the same contact gate, the headline
     # evidence is the worst site's on the measure that gate judges, not the
     # last row's: the shortest contact for G1, the lowest ratio to the
@@ -1343,6 +1374,24 @@ def VALIDATE_GATES(verbose=True):
            _c19[0] == 'G7' and 'below the smallest measured (6)' in str(_c19[2])
            and _d19[0] != 'G7',
            f'Zr(4) at CN 4, -79%: {_c19[0]} ({_c19[2]}); at -30%: {_d19[0]}')
+
+    # v2.0.51 (#67). A site summed at a valence Eir assumed is FLAG at best,
+    # ahead of M13, and says what the formula sums to where it does not
+    # balance; one the user stated is judged as before.
+    _a20 = dict(_e15, bvs_valence_source='database', bvs_valence=2)
+    _c20 = classify_site(_a20, _g15)
+    _q20 = classify_site(_a20, dict(_g15, chemical_formula='Zn S2',
+                                    assumed_valence_charge=-2.0))
+    _u20 = classify_site(dict(_a20, bvs_valence_source='user_override'), _g15)
+    _n20 = classify_site(dict(_a20, bvs=None, bvs_valence=0,
+                              bvs_valence_source='fallback'), _g15)
+    report('20. M15: an assumed valence is FLAG at best, and named',
+           _c20[0] == 'M15' and 'Zn taken as +2' in str(_c20[2])
+           and 'sums to' not in str(_c20[2])
+           and 'the formula Zn S2 sums to -2' in str(_q20[2])
+           and _u20[0] == 'M13' and _n20[:2] == ('R1', 'no_valence_to_assume'),
+           f'Zn assumed +2: {_c20[0]} ({_c20[2]}); formula: {_q20[2]}; '
+           f'stated: {_u20[0]}; none to assume: {_n20[1]}')
 
     ok = all(results)
     if verbose:

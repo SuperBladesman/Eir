@@ -1,6 +1,7 @@
 """Check Data/bvs_parameters.json against its sources.
 
     python tools/audit_bv_table.py PATH/TO/bvparm2020.cif [PATH/TO/yc5011sup1.txt]
+        [--gagne2021 PATH/TO/table1.csv]
 
 The second file is the text of Chen and Adams (2017), IUCrJ 4, 614,
 supporting information (pdftotext -layout yc5011sup1.pdf). With it, every
@@ -8,6 +9,17 @@ entry from their softNC1 set is checked against Table S1, and so is the rule
 that adds them: a softNC1 pair fitted to at least three environments goes in
 where Brown and Gagne have no published row at the anion charge Eir uses,
 and no other softNC1 pair does.
+
+From 2.0.51 (#77), Gagne (2021), Chem. Sci. 12, 4599, Table 1, gives N(3-)
+pairs (reference 'Gagne2021') by the rule NRM set on 2 Dec 2026: his fit
+replaces any other entry where it rests on at least 10 nitride polyhedra,
+and fills a pair nothing else gives where it rests on at least 3. Each such
+entry records how he fitted it ('gagne2021_fit': refined, or one of his
+three constrained routes, Table 1, note c) and his sample ('n_polyhedra').
+With --gagne2021, a CSV of Table 1 (columns ion, n_polyhedra, r0, b, method;
+method blank for a refined fit, else his note c number), the entries are
+checked against it and the rule is checked both ways. Without it, the
+Gagne2021 entries are checked for form only.
 
 Brown's bvparm2020.cif is not part of this repository; it is distributed by
 the IUCr (https://www.iucr.org/resources/data/datasets/bond-valence-parameters).
@@ -17,6 +29,9 @@ code the entry records ('bs' is Gagne and Hawthorne, 2015). The entries
 taken from elsewhere are listed in NOT_IN_BROWN_2020 with their values:
 Fe4+-O from Brown (2009), Table 2, and Np4+-O from Gilson and Burns (2021),
 Coord. Chem. Rev. 445, 213994, section 2.3.
+
+One row of Brown's file is read differently, as BROWN_CORRECTIONS records:
+his second Pm3+-Cl row from Zachariasen (1978), R0 2.82, is Pm3+-I (#85).
 
 Brese and O'Keeffe's (1991) rows that Brown lists with the cation's valence
 unstated (valence 9 in the file, code 'b') are used, from 2.0.50 (#13), only
@@ -28,8 +43,8 @@ fit, and no entry removed on purpose (bvs_parameters_excluded.json). Such an ent
 'valence_in_source': 'unstated'. Every row that qualifies must be in the
 table.
 
-Each entry must also be the row the merge rule picks: Gagne and Hawthorne
-(2015) first, then Brown and Altermatt (1985, 'a'), then Brese and O'Keeffe
+Each entry must also be the row the merge rule picks: Gagne (2021) for
+N(3-), by the rule above, and Gagne and Hawthorne (2015) for O(2-) first, then Brown and Altermatt (1985, 'a'), then Brese and O'Keeffe
 (1991, 'b'), then any other published source, then the unpublished ones
 (Brown's private communications 'e', Sidey's 'bi', and Hu's 'bq', listed as
 'to be published'). Where published rows of equal rank from different
@@ -55,6 +70,11 @@ EXCLUDED = ROOT / 'Data' / 'bvs_parameters_excluded.json'
 EIR_ANION = {'O': -2, 'F': -1, 'Cl': -1, 'Br': -1, 'I': -1, 'S': -2, 'Se': -2,
              'Te': -2, 'N': -3, 'P': -3, 'As': -3, 'H': -1, 'C': -4, 'Si': -4,
              'B': -3}
+# Rows of Brown's file read differently, with the reason (#85): the second
+# Zachariasen (1978) Pm(3+)-Cl row sits where I comes in his F, Cl, Br, I
+# order for each lanthanide, and its R0 lies between his Nd(3+)-I (2.84) and
+# Sm(3+)-I (2.80). Keyed (cation, valence, anion, anion charge, R0, b, code).
+BROWN_CORRECTIONS = {('Pm', 3, 'Cl', -1, 2.82, 0.40, 'p'): 'I'}
 NOT_IN_BROWN_2020 = {"('Fe', 4, 'O')": ('Brown_2009_Table2_ref54', 1.78, 0.37),
                      "('Np', 4, 'O')": ('GilsonBurns2021', 2.054, 0.417)}
 
@@ -90,7 +110,29 @@ def read_softnc1(path):
     return out
 
 
-def main(bvparm, softnc1=None):
+# Fit routes, Table 1 notes a to c and the ESI. Note c gives route 3 as
+# 'B fixed to 0.399'; the ESI defines it as B fixed to its mean over all
+# families combined, 0.422 A, and every route-3 row has b = 0.422.
+G21_FIT = {'': 'refined', '1': 'R0 fixed to its predicted value',
+           '2': 'B fixed to its family average', '3': 'B fixed to its mean over all families, 0.422'}
+
+
+G21_REPLACE, G21_FILL = 10, 3
+
+
+def read_gagne2021(path):
+    """Table 1 rows: {(M, vM, 'N'): (R0, B, fit, n_polyhedra)}."""
+    import csv
+    out = {}
+    for row in csv.DictReader(open(path, encoding='utf-8')):
+        m = re.match(r'([A-Z][a-z]?)(\d*)\+$', row['ion'].strip())
+        out[(m.group(1), int(m.group(2) or 1), 'N')] = (
+            float(row['r0']), float(row['b']), G21_FIT[row['method'].strip()],
+            int(row['n_polyhedra']))
+    return out
+
+
+def main(bvparm, softnc1=None, gagne2021=None):
     lines = Path(bvparm).read_text(encoding='latin-1').splitlines()
     start = next(i for i, l in enumerate(lines)
                  if l.strip() == '_valence_param_details') + 1
@@ -103,6 +145,7 @@ def main(bvparm, softnc1=None):
                 r = (int(t[3]), float(t[4]), float(t[5]), t[6])
             except ValueError:
                 continue
+            t[2] = BROWN_CORRECTIONS.get((t[0], int(t[1]), t[2]) + r, t[2])
             rows[(t[0], int(t[1]), t[2])].append(r)
             # Brown's details column: '?' or 'unchecked' is no restriction
             d = ' '.join(t[7:]).strip("'\" ")
@@ -122,6 +165,20 @@ def main(bvparm, softnc1=None):
     excluded = {k for k in json.loads(EXCLUDED.read_text()) if not k.startswith('_')}
     bad, ties = [], []
     soft = read_softnc1(softnc1) if softnc1 else None
+    g21 = read_gagne2021(gagne2021) if gagne2021 else None
+    if g21 is not None:
+        for key, (_, _, _, n) in g21.items():
+            k = str(key)
+            used = table.get(k, {}).get('reference') == 'Gagne2021'
+            others = [r for r in rows.get(key, []) if r[0] == -3]
+            if n >= G21_REPLACE and not used:
+                bad.append((k, f'Gagne (2021) fits this pair on {n} polyhedra; the table does not use it'))
+            elif n < G21_FILL and used:
+                bad.append((k, f'Gagne (2021) fits this pair on only {n} polyhedra'))
+            elif G21_FILL <= n < G21_REPLACE and used and others:
+                bad.append((k, f'Gagne (2021) on {n} polyhedra replaces Brown rows {others}'))
+            elif G21_FILL <= n < G21_REPLACE and not used and k not in table:
+                bad.append((k, f'nothing else gives this pair; Gagne (2021) on {n} polyhedra should fill it'))
     if soft is not None:
         for (m, vm, x), (vx, n, b, r0) in soft.items():
             # pseudo-atoms: N of a cyanide (Nx), H as X-rays place it (Hx),
@@ -131,10 +188,24 @@ def main(bvparm, softnc1=None):
             published = [r for r in rows.get((m, vm, x), [])
                          if r[0] == vx and r[3] not in UNPUBLISHED]
             k = str((m, vm, x))
+            if table.get(k, {}).get('reference') == 'Gagne2021':
+                continue
             if not published and table.get(k, {}).get('reference') != 'ChenAdams2017_softNC1':
                 bad.append((k, f'softNC1 ({n} environments) should fill this pair'))
     for k, e in table.items():
         key = ast.literal_eval(k)
+        if e.get('reference') == 'Gagne2021':
+            if key[2] != 'N' or e.get('anion_charge') != -3 \
+                    or e.get('gagne2021_fit') not in G21_FIT.values() \
+                    or not isinstance(e.get('n_polyhedra'), int) or e['n_polyhedra'] < G21_FILL:
+                bad.append((k, 'a Gagne (2021) entry must be to N(3-), name its fit and '
+                               f'rest on at least {G21_FILL} polyhedra'))
+            elif g21 is not None:
+                got = g21.get(key)
+                if got is None or abs(got[0] - e['r0']) > 1e-9 or abs(got[1] - e['b']) > 1e-9 \
+                        or got[2] != e['gagne2021_fit'] or got[3] != e['n_polyhedra']:
+                    bad.append((k, f'does not match Gagne (2021) Table 1: {got}'))
+            continue
         if e.get('reference') == 'ChenAdams2017_softNC1':
             if soft is None:
                 continue
@@ -224,6 +295,12 @@ def main(bvparm, softnc1=None):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) not in (2, 3):
+    args = sys.argv[1:]
+    g21 = None
+    if '--gagne2021' in args:
+        i = args.index('--gagne2021')
+        g21 = args[i + 1]
+        del args[i:i + 2]
+    if len(args) not in (1, 2):
         sys.exit(__doc__)
-    sys.exit(main(*sys.argv[1:]))
+    sys.exit(main(*args, gagne2021=g21))

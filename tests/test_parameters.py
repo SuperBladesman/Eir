@@ -35,7 +35,7 @@ def test_every_entry_is_for_the_charge_eir_gives_its_anion(table):
 
 def test_every_entry_names_its_source(table):
     refs = {v['reference'] for v in table.values()}
-    assert refs == {'Gagne2015', 'Brown_2020', 'Brown_2009_Table2_ref54',
+    assert refs == {'Gagne2015', 'Gagne2021', 'Brown_2020', 'Brown_2009_Table2_ref54',
                     'ChenAdams2017_softNC1', 'GilsonBurns2021'}, refs
     assert all(v.get('brown_code') for v in table.values()
                if v['reference'] in ('Gagne2015', 'Brown_2020'))
@@ -123,7 +123,8 @@ def test_unstated_valence_rows_serve_one_valence_elements_only(table):
     gagne = json.loads((DATA / 'gagne_bond_lengths.json').read_text(encoding='utf-8'))
     rows = {ast.literal_eval(k): v for k, v in table.items()
             if v.get('valence_in_source') == 'unstated'}
-    assert len(rows) == 53
+    # 53 in 2.0.50; Ag+-N gave way to Gagne (2021) in 2.0.51 (#77)
+    assert len(rows) == 52
     for (m, v, x), e in rows.items():
         assert (e['reference'], e['brown_code']) == ('Brown_2020', 'b')
         assert common[m] == [v] and sorted({int(q) for q in gagne[m]}) == [v], m
@@ -194,3 +195,70 @@ def test_the_radii_follow_the_agreed_rule():
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     assert m.main(['audit_radii.py', str(root / 'tests' / 'data' / 'shannon_1976.json')]) == 0
+
+
+def test_well_sampled_nitride_pairs_take_gagne_2021(table):
+    # #77: Gagne (2021), Chem. Sci. 12, 4599, Table 1, replaces any entry
+    # where his fit rests on at least 10 nitride polyhedra and fills a pair
+    # nothing else gives where it rests on at least 3 (NRM, 2 Dec 2026)
+    g21 = {ast.literal_eval(k): v for k, v in table.items() if v['reference'] == 'Gagne2021'}
+    assert len(g21) == 32
+    assert {k[2] for k in g21} == {'N'} and all(v['anion_charge'] == -3 for v in g21.values())
+    assert all(v['n_polyhedra'] >= 3 for v in g21.values())
+    assert {v['gagne2021_fit'] for v in g21.values()} <= {
+        'refined', 'R0 fixed to its predicted value', 'B fixed to its family average',
+        'B fixed to its mean over all families, 0.422'}
+    # a pair Eir could not assess before, and one it replaced
+    w = table["('W', 6, 'N')"]
+    assert (w['r0'], w['b'], w['n_polyhedra']) == (2.026, 0.399, 27)
+    rb = table["('Rb', 1, 'N')"]
+    assert (rb['r0'], rb['b'], rb['gagne2021_fit'], rb['n_polyhedra']) == (1.914, 0.639, 'refined', 29)
+    gone = json.loads((DATA / 'bvs_parameters_excluded.json').read_text())
+    old = gone["('Rb', 1, 'N')"]
+    assert (old['r0'], old['b'], old['brown_code']) == (2.37, 0.37, 'b')
+    assert '#77' in old['reason']
+    # a pair changed twice keeps its earlier value
+    assert gone["('Nb', 5, 'N')"]['replaced_before']['reference'] == 'Brown_2020'
+    # a fit on two polyhedra does not replace Brese and O'Keeffe's Gd3+-N
+    assert table["('Gd', 3, 'N')"]['reference'] == 'Brown_2020'
+    # nor fill a pair on one (V5+-N)
+    assert "('V', 5, 'N')" not in table
+
+
+
+def test_every_cation_shannon_lists_has_a_radius(tmp_path):
+    # #78: Fe(4+) (Shannon: CN 6, 0.585 A) was missing, so an SrFeO3 with its
+    # valences stated was NOT_ASSESSED (R2, no ionic radius)
+    table = json.loads((DATA / 'shannon_radii.json').read_text(encoding='utf-8'))
+    assert table['Fe']['4'] == {'6': 0.585}
+    p = tmp_path / 'srfeo3.cif'
+    from test_reading import cif
+    p.write_text(cif('srfeo3', (3.851, 3.851, 3.851, 90, 90, 90), 'P m -3 m',
+                     [('Sr1', 'Sr2+', 0.5, 0.5, 0.5, 1), ('Fe1', 'Fe4+', 0, 0, 0, 1),
+                      ('O1', 'O2-', 0.5, 0, 0, 1)],
+                     [('Sr2+', 2), ('Fe4+', 4), ('O2-', -2)]))
+    r = eir.check(p)
+    assert (r.tier, r.code) == ('FLAG', 'M13'), (r.tier, r.code, r.evidence)
+    assert r.evidence.startswith('Fe(4') and 'estimate' in r.evidence, r.evidence
+    fe = r.sites[r.sites['element'] == 'Fe'].iloc[0]
+    assert abs(float(fe['bvs']) - 4.0) < 0.4
+
+
+def test_brown_s_misfiled_pm_iodide_row_is_read_as_pm_i(table, tmp_path):
+    # bvparm2020 lists Zachariasen's Pm3+-I row (R0 2.82) as a second
+    # Pm3+-Cl row (#85). Pm-Cl keeps 2.45; Pm-I takes 2.82 and says why.
+    pmcl, pmi = table["('Pm', 3, 'Cl')"], table["('Pm', 3, 'I')"]
+    assert (pmcl['r0'], pmcl['b'], pmcl['brown_code']) == (2.45, 0.4, 'p')
+    assert (pmi['r0'], pmi['b'], pmi['brown_code'], pmi['anion_charge']) == (2.82, 0.4, 'p', -1)
+    assert '#85' in pmi['brown_row_corrected']
+    # ReO3-type PmI3 at the bond length that sums to 3 is assessed, not R1
+    d = 2.82 - 0.40 * __import__('math').log(0.5)
+    from test_reading import cif
+    p = tmp_path / 'pmi3.cif'
+    p.write_text(cif('pmi3', (2 * d,) * 3 + (90, 90, 90), 'P m -3 m',
+                     [('Pm1', 'Pm3+', 0, 0, 0, 1), ('I1', 'I1-', 0.5, 0, 0, 1)],
+                     [('Pm3+', 3), ('I1-', -1)]))
+    r = eir.check(p)
+    assert r.code != 'R1', r.evidence
+    pm = r.sites[r.sites['element'] == 'Pm'].iloc[0]
+    assert abs(float(pm['bvs']) - 3.0) < 0.02, pm['bvs']

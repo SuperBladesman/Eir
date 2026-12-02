@@ -168,11 +168,12 @@
     "brown_code": "b"
   },
   "('Al', 3, 'N')": {
-    "r0": 1.79,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.772,
+    "b": 0.413,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "b"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 11
   },
   "('Al', 3, 'O')": {
     "r0": 1.634,
@@ -560,11 +561,12 @@
     "brown_code": "b"
   },
   "('B', 3, 'N')": {
-    "r0": 1.47,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.467,
+    "b": 0.321,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "b"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 51
   },
   "('B', 3, 'O')": {
     "r0": 1.372,
@@ -644,11 +646,12 @@
     "brown_code": "b"
   },
   "('Ba', 2, 'N')": {
-    "r0": 2.47,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 2.432,
+    "b": 0.405,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "b"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 53
   },
   "('Ba', 2, 'O')": {
     "r0": 2.223,
@@ -1036,11 +1039,12 @@
     "brown_code": "b"
   },
   "('C', 4, 'N')": {
-    "r0": 1.442,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.401,
+    "b": 0.261,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "a"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 270
   },
   "('C', 4, 'O')": {
     "r0": 1.398,
@@ -1162,11 +1166,12 @@
     "brown_code": "b"
   },
   "('Ca', 2, 'N')": {
-    "r0": 2.14,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 2.114,
+    "b": 0.435,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "b"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 43
   },
   "('Ca', 2, 'O')": {
     "r0": 1.907,
@@ -1603,11 +1608,12 @@
     "brown_code": "b"
   },
   "('Co', 3, 'N')": {
-    "r0": 1.69,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.686,
+    "b": 0.399,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "bq"
+    "gagne2021_fit": "B fixed to its family average",
+    "n_polyhedra": 66
   },
   "('Co', 3, 'O')": {
     "r0": 1.655,
@@ -1771,11 +1777,12 @@
     "brown_code": "a"
   },
   "('Cr', 3, 'N')": {
-    "r0": 1.78,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.796,
+    "b": 0.403,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "bq"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 26
   },
   "('Cr', 3, 'O')": {
     "r0": 1.725,
@@ -1946,11 +1953,12 @@
     "brown_code": "b"
   },
   "('Cs', 1, 'N')": {
-    "r0": 2.53,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.979,
+    "b": 0.67,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "b"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 24
   },
   "('Cs', 1, 'O')": {
     "r0": 2.296,
@@ -2114,11 +2122,12 @@
     "brown_code": "b"
   },
   "('Cu', 2, 'N')": {
-    "r0": 1.61,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.577,
+    "b": 0.515,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "b"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 17
   },
   "('Cu', 2, 'O')": {
     "r0": 1.687,
@@ -2611,11 +2620,12 @@
     "brown_code": "e"
   },
   "('Fe', 2, 'N')": {
-    "r0": 1.769,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.719,
+    "b": 0.427,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "j"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 15
   },
   "('Fe', 2, 'O')": {
     "r0": 1.658,
@@ -3101,11 +3111,12 @@
     "brown_code": "ax"
   },
   "('H', 1, 'N')": {
-    "r0": 1.014,
-    "b": 0.413,
-    "reference": "Brown_2020",
+    "r0": 0.935,
+    "b": 0.572,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "bb"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 30
   },
   "('H', 1, 'O')": {
     "r0": 0.918,
@@ -3780,11 +3791,12 @@
     "brown_code": "b"
   },
   "('K', 1, 'N')": {
-    "r0": 2.26,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.892,
+    "b": 0.543,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "b"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 67
   },
   "('K', 1, 'O')": {
     "r0": 2.047,
@@ -3871,11 +3883,12 @@
     "brown_code": "b"
   },
   "('La', 3, 'N')": {
-    "r0": 2.34,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 2.177,
+    "b": 0.52,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "b"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 21
   },
   "('La', 3, 'O')": {
     "r0": 2.179,
@@ -3941,11 +3954,12 @@
     "brown_code": "b"
   },
   "('Li', 1, 'N')": {
-    "r0": 1.61,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.713,
+    "b": 0.312,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "b"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 83
   },
   "('Li', 1, 'O')": {
     "r0": 1.062,
@@ -4172,11 +4186,12 @@
     "n_environments": 4
   },
   "('Mn', 2, 'N')": {
-    "r0": 1.849,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.874,
+    "b": 0.328,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "j"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 25
   },
   "('Mn', 2, 'O')": {
     "r0": 1.74,
@@ -4480,11 +4495,12 @@
     "brown_code": "b"
   },
   "('Mo', 6, 'N')": {
-    "r0": 2.009,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.97,
+    "b": 0.265,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "j"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 13
   },
   "('Mo', 6, 'O')": {
     "r0": 1.903,
@@ -4683,11 +4699,12 @@
     "brown_code": "b"
   },
   "('Na', 1, 'N')": {
-    "r0": 1.93,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.62,
+    "b": 0.546,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "b"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 74
   },
   "('Na', 1, 'O')": {
     "r0": 1.695,
@@ -4809,11 +4826,12 @@
     "brown_code": "e"
   },
   "('Nb', 5, 'N')": {
-    "r0": 2.0388,
-    "b": 0.48,
-    "reference": "ChenAdams2017_softNC1",
+    "r0": 2.052,
+    "b": 0.404,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "n_environments": 5
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 12
   },
   "('Nb', 5, 'O')": {
     "r0": 1.909,
@@ -4991,11 +5009,12 @@
     "brown_code": "e"
   },
   "('Ni', 2, 'N')": {
-    "r0": 1.647,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.611,
+    "b": 0.457,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "j"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 19
   },
   "('Ni', 2, 'O')": {
     "r0": 1.689,
@@ -5354,11 +5373,12 @@
     "n_environments": 3
   },
   "('P', 5, 'N')": {
-    "r0": 1.704,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.72,
+    "b": 0.414,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "a"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 80
   },
   "('P', 5, 'O')": {
     "r0": 1.624,
@@ -5801,6 +5821,14 @@
     "anion_charge": -1,
     "brown_code": "p"
   },
+  "('Pm', 3, 'I')": {
+    "r0": 2.82,
+    "b": 0.4,
+    "reference": "Brown_2020",
+    "anion_charge": -1,
+    "brown_code": "p",
+    "brown_row_corrected": "bvparm2020 labels this row Pm(3+)-Cl(1-), a second Zachariasen (1978) Pm-Cl row; it sits where I comes in his F, Cl, Br, I order for each lanthanide, and its R0 lies between his Nd(3+)-I (2.84 A) and Sm(3+)-I (2.80 A), so it is read as Pm(3+)-I (#85)"
+  },
   "('Po', 4, 'F')": {
     "r0": 2.38,
     "b": 0.37,
@@ -5914,11 +5942,12 @@
     "brown_code": "b"
   },
   "('Pt', 2, 'N')": {
-    "r0": 1.81,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.817,
+    "b": 0.351,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "e"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 15
   },
   "('Pt', 2, 'O')": {
     "r0": 1.742,
@@ -6180,11 +6209,12 @@
     "brown_code": "b"
   },
   "('Rb', 1, 'N')": {
-    "r0": 2.37,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.914,
+    "b": 0.639,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "b"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 29
   },
   "('Rb', 1, 'O')": {
     "r0": 1.993,
@@ -6691,11 +6721,12 @@
     "brown_code": "b"
   },
   "('S', 4, 'N')": {
-    "r0": 1.762,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.781,
+    "b": 0.328,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "a"
+    "gagne2021_fit": "B fixed to its family average",
+    "n_polyhedra": 10
   },
   "('S', 4, 'O')": {
     "r0": 1.643,
@@ -6719,11 +6750,12 @@
     "brown_code": "b"
   },
   "('S', 6, 'N')": {
-    "r0": 1.72,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.731,
+    "b": 0.366,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "e"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 46
   },
   "('S', 6, 'O')": {
     "r0": 1.634,
@@ -7216,11 +7248,12 @@
     "brown_code": "b"
   },
   "('Si', 4, 'N')": {
-    "r0": 1.724,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.742,
+    "b": 0.422,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "a"
+    "gagne2021_fit": "B fixed to its mean over all families, 0.422",
+    "n_polyhedra": 58
   },
   "('Si', 4, 'O')": {
     "r0": 1.624,
@@ -7601,11 +7634,12 @@
     "brown_code": "b"
   },
   "('Sr', 2, 'N')": {
-    "r0": 2.23,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 2.269,
+    "b": 0.441,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "b"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 32
   },
   "('Sr', 2, 'O')": {
     "r0": 1.958,
@@ -9288,11 +9322,12 @@
     "brown_code": "b"
   },
   "('Zn', 2, 'N')": {
-    "r0": 1.77,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.792,
+    "b": 0.293,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "b"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 29
   },
   "('Zn', 2, 'O')": {
     "r0": 1.684,
@@ -10185,13 +10220,12 @@
     "valence_from": "the one valence in common_oxidation_states.json and in Gagne's surveys"
   },
   "('Ag', 1, 'N')": {
-    "r0": 1.85,
-    "b": 0.37,
-    "reference": "Brown_2020",
+    "r0": 1.926,
+    "b": 0.277,
+    "reference": "Gagne2021",
     "anion_charge": -3,
-    "brown_code": "b",
-    "valence_in_source": "unstated",
-    "valence_from": "the one valence in common_oxidation_states.json and in Gagne's surveys"
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 18
   },
   "('Ag', 1, 'P')": {
     "r0": 2.22,
@@ -10651,5 +10685,37 @@
     "brown_code": "b",
     "valence_in_source": "unstated",
     "valence_from": "the one valence in common_oxidation_states.json and in Gagne's surveys"
+  },
+  "('N', 5, 'N')": {
+    "r0": 1.51,
+    "b": 0.345,
+    "reference": "Gagne2021",
+    "anion_charge": -3,
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 6
+  },
+  "('Ce', 3, 'N')": {
+    "r0": 2.162,
+    "b": 0.469,
+    "reference": "Gagne2021",
+    "anion_charge": -3,
+    "gagne2021_fit": "B fixed to its family average",
+    "n_polyhedra": 11
+  },
+  "('Eu', 3, 'N')": {
+    "r0": 2.238,
+    "b": 0.275,
+    "reference": "Gagne2021",
+    "anion_charge": -3,
+    "gagne2021_fit": "refined",
+    "n_polyhedra": 3
+  },
+  "('W', 6, 'N')": {
+    "r0": 2.026,
+    "b": 0.399,
+    "reference": "Gagne2021",
+    "anion_charge": -3,
+    "gagne2021_fit": "B fixed to its family average",
+    "n_polyhedra": 27
   }
 }

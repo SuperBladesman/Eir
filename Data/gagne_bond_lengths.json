@@ -18,10 +18,46 @@
    "min": "shortest single bond observed in the sample",
    "max": "longest single bond observed in the sample",
    "n_polyhedra": "sample size, the number of coordination polyhedra; the number of bonds is n_polyhedra times the coordination number",
-   "ref": "source paper key"
+   "ref": "source paper key",
+   "n_polyhedra_published": "the count the paper's tables give, where they count more polyhedra than the record describes; for Gagne (2018), whose tables were not seen, the spreadsheet's count, which the paper's published totals support (#79)",
+   "check": "for the 14 configurations checked against their paper in #79: the paper's per-bond and grand-mean table values (null where not seen), the mean of its raw bond lengths, Hawthorne & Gagne's (2024) value, the decision and the reason; for a changed entry, the spreadsheet's record it replaced"
   },
   "note": "Measured, not derived. Gagne states these data are more accurate and comprehensive than values obtained by adding ionic radii and should be used in their stead wherever possible; G&H (2020) sec 7 makes the same point. Use mean as the expected distance and min as a measured floor for a short-contact screen.",
-  "counts_checked": "Summed by source, n_polyhedra gives each paper's published number of coordination polyhedra and n_polyhedra x CN its number of bonds: a 4859 and 38 594 (alkali), 3038 and 24 487 (alkaline earth); b 1317 and 10 700 (lanthanides), 671 and 4754 (actinides); c 223 and 452 (H), 5826 and 22 784 (groups 14-16; the paper's text gives 5826 polyhedra, its abstract 5957), 248 and 1394 (group 17); d 5279 and 21 761 (metalloids), 1821 and 10 723 (post-transition metals); f 875 and 4048 (nitrides). e gives 7523 and 41 494 against the paper's 7522 and 41 488, one six-coordinate polyhedron more. Checked 24 November 2026 (Eir 2.0.49, #51)."
+  "counts_checked": "Summed by source, n_polyhedra gives each paper's published number of coordination polyhedra and n_polyhedra x CN its number of bonds: a 4859 and 38 594 (alkali), 3038 and 24 487 (alkaline earth); b 1317 and 10 700 (lanthanides), 671 and 4754 (actinides); c 223 and 452 (H), 5826 and 22 784 (groups 14-16; the paper's text gives 5826 polyhedra, its abstract 5957), 248 and 1394 (group 17); d 5279 and 21 761 (metalloids), 1821 and 10 723 (post-transition metals); f 875 and 4048 (nitrides). e gives 7523 and 41 494 against the paper's 7522 and 41 488, one six-coordinate polyhedron more. Checked 24 November 2026 (Eir 2.0.49, #51).",
+  "checked_against_papers": {
+   "issue": "#79",
+   "date": "2 Dec 2026",
+   "what": "Hawthorne & Gagne (2024, Acta Cryst. B80, 326, Table 2) list grand mean bond lengths for the same 459 O2- configurations; 14 differed from this file by more than rounding. Each paper (references a to e) publishes its raw bond lengths, polyhedron by polyhedron, as supporting information on journals.iucr.org; those files are not redistributed here. Every O2- configuration was recomputed from them, and each paper's per-bond and grand-mean tables, which should agree exactly since every polyhedron in a row has the same CN, were compared wherever they could be read (a, c, d and e; b's tables are behind a paywall).",
+   "rule": "Where a paper's two tables disagree, take the one its raw bond lengths reproduce, with the raw file's sample size, standard deviation and extremes; where its tables agree, keep their value even where the raw file differs; where the tables cannot be read, take the value two of the spreadsheet, the raw file and the 2024 table share.",
+   "result": "Of the 14, six change (P3+ CN 3, Rb+ 10, Sn2+ 5, Cu3+ 4, Th4+ 8, Np7+ 6) and eight stay (Mg2+ 5, Pb2+ 11, Tl+ 8, Os8+ 6, Yb3+ 6, 7, 8 and 10); each entry records its check under 'check'. Before this change, 433 of the 459 matched the raw files within rounding in mean, sample size, standard deviation and extremes. The other 26: the six corrected here; the twelve listed under raw_file_short_tables_kept; Pt2+ CN 4; Gd3+ CN 6; Am3+ and Cm3+ CN 9 and Na+ CN 10 (standard deviation only); and the three H+ entries, not checked.",
+   "tables_disagree_raw_agrees_with_this_file": [
+    "Rb+ CN 4: the grand-mean table's 2.776 A is impossible (its smallest polyhedral mean, 0.765 A); per-bond table and raw file 2.951 A",
+    "Sr2+ CN 8: grand-mean table 2.658 A; per-bond table and raw file 2.656 A"
+   ],
+   "raw_file_short_tables_kept": [
+    "Na+ 9 (49 of 50 polyhedra)",
+    "K+ 12 (193 of 194)",
+    "Sr2+ 10 (47 of 50)",
+    "Ba2+ 10 (192 of 193)",
+    "Cl5+ 3 (8 of 9; tables 1.481 and 1.483 A, raw 1.482 A)",
+    "Fe3+ 4 (64 of 65)",
+    "Ni2+ 6 (238 of 242)",
+    "Y3+ 8 (99 of 100)",
+    "Mo6+ 6 (505 of 506)",
+    "Ir4+ 6 (11 of 12)",
+    "Pt4+ 6 (32 of 33)",
+    "Au3+ 4 (23 of 24)"
+   ],
+   "raw_file_differs_kept": [
+    "Gd3+ 6: raw file 2.325 A over the same 6 polyhedra; spreadsheet and 2024 2.304 A",
+    "Am3+ 9 and Cm3+ 9: the spreadsheet gives the sample standard deviation of their single polyhedron's bonds, elsewhere the population one",
+    "Na+ 10: standard deviation only (0.240 against the raw file's 0.239)"
+   ],
+   "not_checked": "H+ (its raw file is laid out differently) and the N3- entries (reference f).",
+   "tables_agree_on_the_mean_not_the_count": [
+    "Pt2+ CN 4: both tables give 2.007 A, but count 3 and 2 polyhedra; the raw file's 2 give 2.0025 A. Kept at the tables' mean, with the per-bond table's count and statistics."
+   ]
+  }
  },
  "H": {
   "1": {
@@ -422,7 +458,17 @@
      "min": 1.907,
      "max": 2.249,
      "n_polyhedra": 24,
-     "ref": "a"
+     "ref": "a",
+     "check": {
+      "issue": "#79",
+      "decision": "kept",
+      "per_bond_table": 2.044,
+      "grand_mean_table": 1.966,
+      "raw_file_mean": 2.044,
+      "hg2024": 1.966,
+      "raw_file": "Gagne & Hawthorne (2016), yb5012sup8.txt",
+      "reason": "The grand-mean table's 1.966 A, which 2024 lists, cannot be right: its smallest polyhedral mean (1.777 A) is shorter than the shortest single bond in the per-bond table (1.907 A). The per-bond table and the raw file (24 polyhedra) give 2.044 A."
+     }
     },
     "6": {
      "mean": 2.0886,
@@ -545,12 +591,29 @@
   "3": {
    "O": {
     "3": {
-     "mean": 1.5361,
-     "sd": 0.0428,
-     "min": 1.455,
+     "mean": 1.6561,
+     "sd": 0.0178,
+     "min": 1.624,
      "max": 1.675,
      "n_polyhedra": 7,
-     "ref": "c"
+     "ref": "c",
+     "check": {
+      "issue": "#79",
+      "decision": "changed",
+      "spreadsheet": {
+       "mean": 1.5361,
+       "sd": 0.0428,
+       "min": 1.455,
+       "max": 1.675,
+       "n_polyhedra": 7
+      },
+      "per_bond_table": 1.536,
+      "grand_mean_table": 1.656,
+      "raw_file_mean": 1.6561,
+      "hg2024": 1.656,
+      "raw_file": "Gagne & Hawthorne (2018b), bm5097sup12.txt",
+      "reason": "The per-bond table, and the text (sec. 5.2.3), give 1.536 A with a shortest bond of 1.455 A; the grand-mean table gives 1.656 A, as do the raw bond lengths (7 polyhedra, bonds 1.624 to 1.675 A). The two tables cannot both hold: a polyhedron with a 1.455 A bond and no bond longer than 1.675 A cannot average 1.641 A, the grand-mean table's smallest polyhedral mean. 1.536 A is close to the P5+ mean (1.537 A), and Gagne & Hawthorne's (2015) own P3+-O parameters predict 1.655 A."
+     }
     }
    }
   },
@@ -1821,12 +1884,30 @@
   "3": {
    "O": {
     "4": {
-     "mean": 1.85,
-     "sd": 0.029,
+     "mean": 1.8462,
+     "sd": 0.0203,
      "min": 1.811,
-     "max": 1.946,
-     "n_polyhedra": 11,
-     "ref": "e"
+     "max": 1.872,
+     "n_polyhedra": 10,
+     "ref": "e",
+     "n_polyhedra_published": 11,
+     "check": {
+      "issue": "#79",
+      "decision": "changed",
+      "spreadsheet": {
+       "mean": 1.85,
+       "sd": 0.029,
+       "min": 1.811,
+       "max": 1.946,
+       "n_polyhedra": 11
+      },
+      "per_bond_table": 1.85,
+      "grand_mean_table": 1.846,
+      "raw_file_mean": 1.8462,
+      "hg2024": 1.846,
+      "raw_file": "Gagne & Hawthorne (2020), Cu3+.txt in lt5028sup2.zip",
+      "reason": "Both tables count 11 polyhedra. The grand-mean table's range of polyhedral means (1.817 to 1.872 A) is that of the 10 in the raw file, which give 1.8462 A; the per-bond table's 1.850 A and longest bond of 1.946 A need an 11th averaging about 1.89 A."
+     }
     }
    }
   }
@@ -2207,12 +2288,30 @@
      "ref": "a"
     },
     "10": {
-     "mean": 3.1462,
-     "sd": 0.2438,
+     "mean": 3.1421,
+     "sd": 0.2399,
      "min": 2.719,
      "max": 3.89,
-     "n_polyhedra": 108,
-     "ref": "a"
+     "n_polyhedra": 107,
+     "ref": "a",
+     "n_polyhedra_published": 108,
+     "check": {
+      "issue": "#79",
+      "decision": "changed",
+      "spreadsheet": {
+       "mean": 3.1462,
+       "sd": 0.2438,
+       "min": 2.719,
+       "max": 3.89,
+       "n_polyhedra": 108
+      },
+      "per_bond_table": 3.146,
+      "grand_mean_table": 3.142,
+      "raw_file_mean": 3.1421,
+      "hg2024": 3.142,
+      "raw_file": "Gagne & Hawthorne (2016), yb5012sup10.txt",
+      "reason": "Both tables count 108 polyhedra. The grand-mean table's range of polyhedral means (2.977 to 3.279 A) is that of the 107 in the raw file, which give 3.1421 A; the per-bond table's 3.146 A needs a 108th averaging about 3.58 A, far outside that range."
+     }
     },
     "11": {
      "mean": 3.1881,
@@ -3041,12 +3140,30 @@
      "ref": "d"
     },
     "5": {
-     "mean": 2.4688,
-     "sd": 0.4017,
+     "mean": 2.4513,
+     "sd": 0.3906,
      "min": 2.062,
-     "max": 3.228,
-     "n_polyhedra": 6,
-     "ref": "d"
+     "max": 3.067,
+     "n_polyhedra": 5,
+     "ref": "d",
+     "n_polyhedra_published": 6,
+     "check": {
+      "issue": "#79",
+      "decision": "changed",
+      "spreadsheet": {
+       "mean": 2.4688,
+       "sd": 0.4017,
+       "min": 2.062,
+       "max": 3.228,
+       "n_polyhedra": 6
+      },
+      "per_bond_table": 2.469,
+      "grand_mean_table": 2.451,
+      "raw_file_mean": 2.4513,
+      "hg2024": 2.451,
+      "raw_file": "Gagne & Hawthorne (2018a), ra5031sup16.txt",
+      "reason": "Both tables count 6 polyhedra. The grand-mean table's range (2.367 to 2.492 A) and standard deviation (0.049 A) of polyhedral means are those of the 5 in the raw file, which give 2.4513 A; the per-bond table's 2.469 A and longest bond of 3.228 A need a sixth averaging about 2.56 A."
+     }
     },
     "6": {
      "mean": 2.5076,
@@ -4514,7 +4631,17 @@
      "min": 2.141,
      "max": 2.356,
      "n_polyhedra": 27,
-     "ref": "b"
+     "ref": "b",
+     "check": {
+      "issue": "#79",
+      "decision": "kept",
+      "per_bond_table": null,
+      "grand_mean_table": null,
+      "raw_file_mean": 2.2169,
+      "hg2024": 2.242,
+      "raw_file": "Gagne (2018), ra5030sup27.txt",
+      "reason": "Hawthorne & Gagne (2024) list 2.242 A; the raw file gives 2.2169 A over the same polyhedra as the spreadsheet. The paper's tables were not seen (behind a paywall); its raw file was."
+     }
     },
     "7": {
      "mean": 2.2923,
@@ -4522,7 +4649,17 @@
      "min": 2.145,
      "max": 2.635,
      "n_polyhedra": 18,
-     "ref": "b"
+     "ref": "b",
+     "check": {
+      "issue": "#79",
+      "decision": "kept",
+      "per_bond_table": null,
+      "grand_mean_table": null,
+      "raw_file_mean": 2.2923,
+      "hg2024": 2.325,
+      "raw_file": "Gagne (2018), ra5030sup27.txt",
+      "reason": "Hawthorne & Gagne (2024) list 2.325 A; the raw file gives 2.2923 A over the same polyhedra as the spreadsheet. The paper's tables were not seen (behind a paywall); its raw file was."
+     }
     },
     "8": {
      "mean": 2.3387,
@@ -4530,7 +4667,17 @@
      "min": 2.128,
      "max": 2.71,
      "n_polyhedra": 31,
-     "ref": "b"
+     "ref": "b",
+     "check": {
+      "issue": "#79",
+      "decision": "kept",
+      "per_bond_table": null,
+      "grand_mean_table": null,
+      "raw_file_mean": 2.3387,
+      "hg2024": 2.357,
+      "raw_file": "Gagne (2018), ra5030sup27.txt",
+      "reason": "Hawthorne & Gagne (2024) list 2.357 A; the raw file gives 2.3387 A over the same polyhedra as the spreadsheet. The paper's tables were not seen (behind a paywall); its raw file was."
+     }
     },
     "9": {
      "mean": 2.3848,
@@ -4546,7 +4693,17 @@
      "min": 2.239,
      "max": 2.852,
      "n_polyhedra": 2,
-     "ref": "b"
+     "ref": "b",
+     "check": {
+      "issue": "#79",
+      "decision": "kept",
+      "per_bond_table": null,
+      "grand_mean_table": null,
+      "raw_file_mean": 2.4675,
+      "hg2024": 2.421,
+      "raw_file": "Gagne (2018), ra5030sup27.txt",
+      "reason": "Hawthorne & Gagne (2024) list 2.421 A; the raw file gives 2.4675 A over the same polyhedra as the spreadsheet. The paper's tables were not seen (behind a paywall); its raw file was."
+     }
     }
    },
    "N": {
@@ -4860,7 +5017,17 @@
      "min": 1.727,
      "max": 2.169,
      "n_polyhedra": 4,
-     "ref": "e"
+     "ref": "e",
+     "check": {
+      "issue": "#79",
+      "decision": "kept",
+      "per_bond_table": 1.88,
+      "grand_mean_table": 1.885,
+      "raw_file_mean": 1.8804,
+      "hg2024": 1.885,
+      "raw_file": "Gagne & Hawthorne (2020), Os8+.txt in lt5028sup2.zip",
+      "reason": "The per-bond table and the raw file (4 polyhedra, means 1.862 to 1.897 A) give 1.880 A; the grand-mean table's 1.885 A, which 2024 lists, they do not reproduce."
+     }
     }
    }
   }
@@ -5074,7 +5241,17 @@
      "min": 2.559,
      "max": 3.363,
      "n_polyhedra": 12,
-     "ref": "d"
+     "ref": "d",
+     "check": {
+      "issue": "#79",
+      "decision": "kept",
+      "per_bond_table": 2.988,
+      "grand_mean_table": 2.976,
+      "raw_file_mean": 2.9876,
+      "hg2024": 2.977,
+      "raw_file": "Gagne & Hawthorne (2018a), ra5031sup21.txt",
+      "reason": "The grand-mean table's CN 8 row repeats its CN 7 row's mean, standard deviation, range and extremes; only the count differs (12 against 8). The per-bond table and the raw file (12 polyhedra) give 2.988 A."
+     }
     },
     "9": {
      "mean": 2.9912,
@@ -5238,7 +5415,17 @@
      "min": 2.401,
      "max": 3.168,
      "n_polyhedra": 4,
-     "ref": "d"
+     "ref": "d",
+     "check": {
+      "issue": "#79",
+      "decision": "kept",
+      "per_bond_table": 2.838,
+      "grand_mean_table": 2.821,
+      "raw_file_mean": 2.8378,
+      "hg2024": 2.821,
+      "raw_file": "Gagne & Hawthorne (2018a), ra5031sup11.txt",
+      "reason": "The per-bond table and the raw file (4 polyhedra, means 2.825 to 2.869 A) give 2.838 A; the grand-mean table's 2.821 A, which 2024 lists, they do not reproduce. It is longer than the CN 12 mean (2.828 A), but that is what the four polyhedra give."
+     }
     },
     "12": {
      "mean": 2.8275,
@@ -5399,12 +5586,30 @@
   "4": {
    "O": {
     "8": {
-     "mean": 2.4178,
-     "sd": 0.0711,
+     "mean": 2.4247,
+     "sd": 0.0702,
      "min": 2.247,
      "max": 2.691,
-     "n_polyhedra": 12,
-     "ref": "b"
+     "n_polyhedra": 11,
+     "ref": "b",
+     "n_polyhedra_published": 12,
+     "check": {
+      "issue": "#79",
+      "decision": "changed",
+      "spreadsheet": {
+       "mean": 2.4178,
+       "sd": 0.0711,
+       "min": 2.247,
+       "max": 2.691,
+       "n_polyhedra": 12
+      },
+      "per_bond_table": null,
+      "grand_mean_table": null,
+      "raw_file_mean": 2.4247,
+      "hg2024": 2.425,
+      "raw_file": "Gagne (2018), ra5030sup22.txt",
+      "reason": "The spreadsheet gives 2.418 A over 12 polyhedra; the raw file holds 11, which give 2.4247 A, as Hawthorne & Gagne (2024) list. The twelfth would average about 2.34 A. The paper's tables were not seen (behind a paywall); its raw file was."
+     }
     },
     "9": {
      "mean": 2.4619,
@@ -5589,12 +5794,29 @@
   "7": {
    "O": {
     "6": {
-     "mean": 2.0512,
-     "sd": 0.2296,
-     "min": 1.879,
-     "max": 2.409,
+     "mean": 2.0482,
+     "sd": 0.2227,
+     "min": 1.884,
+     "max": 2.4,
      "n_polyhedra": 2,
-     "ref": "b"
+     "ref": "b",
+     "check": {
+      "issue": "#79",
+      "decision": "changed",
+      "spreadsheet": {
+       "mean": 2.0512,
+       "sd": 0.2296,
+       "min": 1.879,
+       "max": 2.409,
+       "n_polyhedra": 2
+      },
+      "per_bond_table": null,
+      "grand_mean_table": null,
+      "raw_file_mean": 2.0482,
+      "hg2024": 2.048,
+      "raw_file": "Gagne (2018), ra5030sup17.txt",
+      "reason": "The spreadsheet gives 2.051 A, with bonds of 1.879 to 2.409 A; the raw file's two polyhedra give 2.0482 A, with bonds of 1.884 to 2.400 A, as Hawthorne & Gagne (2024) list. The paper's tables were not seen (behind a paywall); its raw file was."
+     }
     }
    }
   }

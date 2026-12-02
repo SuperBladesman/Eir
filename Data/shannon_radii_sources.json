@@ -140,13 +140,13 @@
           "from": "Gagne's mean Sn(2+)-O bond length at CN 4, 2.2812 A over 6 polyhedra, less O(2-) at CN 4, 1.38 A. Shannon (1976) does not list Sn(2+); NRM chose this source on #69, 25 Nov 2026"
         },
         "5": {
-          "radius": 1.089,
+          "radius": 1.071,
           "was": null,
-          "gagne_mean": 2.4688,
-          "n_polyhedra": 6,
+          "gagne_mean": 2.4513,
+          "n_polyhedra": 5,
           "anion_cn": 4,
           "anion_radius": 1.38,
-          "from": "Gagne's mean Sn(2+)-O bond length at CN 5, 2.4688 A over 6 polyhedra, less O(2-) at CN 4, 1.38 A. Shannon (1976) does not list Sn(2+); NRM chose this source on #69, 25 Nov 2026"
+          "from": "Gagne's mean Sn(2+)-O bond length at CN 5, 2.4513 A over 5 polyhedra, less O(2-) at CN 4, 1.38 A. Shannon (1976) does not list Sn(2+); NRM chose this source on #69, 25 Nov 2026. 1.089 until 2.0.51, from the spreadsheet's 2.4688 A over 6 polyhedra, which the paper's raw bond lengths do not reproduce (#79)"
         },
         "6": {
           "radius": 1.108,
@@ -819,6 +819,120 @@
       "cn": 7,
       "radius": 1.01,
       "reason": "Shannon's (1976) ionic radius at a CN he lists that the file lacked; pymatgen files it under a blank charge, which tools/audit_radii.py reads as Eu(3+)"
+    },
+    {
+      "ion": "Am2+",
+      "cn": 7,
+      "radius": 1.21,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "Am2+",
+      "cn": 8,
+      "radius": 1.26,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "Am2+",
+      "cn": 9,
+      "radius": 1.31,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "At7+",
+      "cn": 6,
+      "radius": 0.62,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "Br3+",
+      "cn": 4,
+      "radius": 0.59,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "F7+",
+      "cn": 6,
+      "radius": 0.08,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "Fe4+",
+      "cn": 6,
+      "radius": 0.585,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "Fr1+",
+      "cn": 6,
+      "radius": 1.8,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "No2+",
+      "cn": 6,
+      "radius": 1.1,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "Np2+",
+      "cn": 6,
+      "radius": 1.1,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "Pd1+",
+      "cn": 2,
+      "radius": 0.59,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "Pd3+",
+      "cn": 6,
+      "radius": 0.76,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "Po4+",
+      "cn": 6,
+      "radius": 0.94,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "Po4+",
+      "cn": 8,
+      "radius": 1.08,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "Po6+",
+      "cn": 6,
+      "radius": 0.67,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "Pt5+",
+      "cn": 6,
+      "radius": 0.57,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "Ru8+",
+      "cn": 4,
+      "radius": 0.36,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "Xe8+",
+      "cn": 4,
+      "radius": 0.4,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
+    },
+    {
+      "ion": "Xe8+",
+      "cn": 6,
+      "radius": 0.48,
+      "reason": "Shannon's (1976) ionic radius; the ion was missing from the file (#78)"
     }
   ],
   "removed": [
