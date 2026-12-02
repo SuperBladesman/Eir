@@ -1995,6 +1995,12 @@ def has_bvs_parameters_for_pair(cation, anion, valence_dict=None):
         if param_key in db_manager.bond_valence_params:
             return True
 
+    # v2.0.51 (#67): a noble gas with no stated valence (a guest atom, or
+    # written Xe0+) is not an ion, and stays out as it always has. Its
+    # compounds state their valences (Xe2+ in XeF2) and take the path above.
+    if cation in ('He', 'Ne', 'Ar', 'Kr', 'Xe', 'Rn'):
+        return False
+
     # v2.0.51 (#67): a valence the file does not state is treated as a
     # stated one is above. Where none of the element's common valences has
     # parameters, the pair was dropped, the structure was left with no bonds,
@@ -3734,6 +3740,9 @@ def auto_assign_valences(processed_data, user_oxidation_states=None, per_atom_va
 
             site_valences = {}
             valence_sources = {}
+            # v2.0.51 (#67): an element's role at this site, for PRIORITY 3
+            _centrals = {_c for (_c, _l) in site_info['cn_and_bonds_by_type']}
+            _ligands = {_l for (_c, _l) in site_info['cn_and_bonds_by_type']}
 
             for element in relevant_elements:
                 valence = None
@@ -3812,8 +3821,21 @@ def auto_assign_valences(processed_data, user_oxidation_states=None, per_atom_va
                     source = 'user_override'
 
                 # PRIORITY 3: Database common states
+                #
+                # v2.0.51 (#67): the first common valence OF THE SIGN the
+                # element's role at this site needs. The lists run lowest
+                # first, so a sulfate, nitrate or selenate written without
+                # charges was summed with S(-2), N(-3) or Se(-2) at the
+                # polyanion centre, and came out R1 for want of S(-2)-O
+                # parameters. An element that is both, or neither, takes the
+                # first listed, as before. None of the right sign leaves the
+                # valence at 0: R1 then says there was none to assume.
                 if valence is None:
-                    common_states = db_manager.get_common_oxidation_states(element)
+                    _role = ((1 if element in _centrals else 0)
+                             - (1 if element in _ligands else 0))
+                    common_states = [
+                        _v for _v in (db_manager.get_common_oxidation_states(element) or [])
+                        if _role == 0 or _v * _role > 0]
                     if common_states:
                         valence = common_states[0]
                         source = 'database'
@@ -3826,6 +3848,8 @@ def auto_assign_valences(processed_data, user_oxidation_states=None, per_atom_va
                             'Ti': 4, 'Al': 3, 'Mg': 2, 'Sb': 5
                         }
                         valence = default_valences.get(element, 0)
+                        if _role and valence * _role <= 0:
+                            valence = 0
                         source = 'fallback'
 
                 site_valences[element] = valence

@@ -602,6 +602,14 @@ def classify_site(row, struct):
     if _pgrm_has_value(_hu):
         return ('R8', 'homopolar_unit', str(_hu).strip())
     if row.get('bvs') is None or _pgrm_f(row.get('bvs')) != _pgrm_f(row.get('bvs')):
+        # v2.0.51 (#67): no valence stated and none to assume (an element
+        # with no usual valence in Data/common_oxidation_states.json: Np, Pu,
+        # Am, Ra, Po and others), so the site was summed at 0
+        if (str(row.get('bvs_valence_source')) in ASSUMED_VALENCE_SOURCES
+                and not _pgrm_f(row.get('bvs_valence'), 0.0)):
+            return ('R1', 'no_valence_to_assume',
+                    f'{row.get("element")}: the file states no usable valence '
+                    f'for it, and Eir has no usual valence to assume')
         return ('R1', 'no_bond_valence_parameters',
                 f'{row.get("element")}({row.get("valence")}) to {row.get("ligand_types")}')
     # v2.0.46: a sum that leaves out a species sharing one of this site's
@@ -675,8 +683,8 @@ def classify_site(row, struct):
     # the site is summed at a valence Eir assumed (ASSUMED_VALENCE_SOURCES,
     # CELL 2). Like an estimate (#11), an assumption can flag but never
     # certify, so the site is FLAG at best and the code names the valence.
-    # Asked first among the M codes, since every one of them reads the
-    # valence. MnO written without charges was ACCEPT on a valence nobody
+    # Asked straight after M5, ahead of the other M codes, almost all of
+    # which read the valence. MnO written without charges was ACCEPT on a valence nobody
     # stated, and GeI2 was summed as Ge(4+), which the formula does not
     # balance; where the file gives a formula, the evidence says what it
     # sums to with the valences assumed.
@@ -1375,13 +1383,15 @@ def VALIDATE_GATES(verbose=True):
     _q20 = classify_site(_a20, dict(_g15, chemical_formula='Zn S2',
                                     assumed_valence_charge=-2.0))
     _u20 = classify_site(dict(_a20, bvs_valence_source='user_override'), _g15)
+    _n20 = classify_site(dict(_a20, bvs=None, bvs_valence=0,
+                              bvs_valence_source='fallback'), _g15)
     report('20. M15: an assumed valence is FLAG at best, and named',
            _c20[0] == 'M15' and 'Zn taken as +2' in str(_c20[2])
            and 'sums to' not in str(_c20[2])
            and 'the formula Zn S2 sums to -2' in str(_q20[2])
-           and _u20[0] == 'M13',
+           and _u20[0] == 'M13' and _n20[:2] == ('R1', 'no_valence_to_assume'),
            f'Zn assumed +2: {_c20[0]} ({_c20[2]}); formula: {_q20[2]}; '
-           f'stated: {_u20[0]}')
+           f'stated: {_u20[0]}; none to assume: {_n20[1]}')
 
     ok = all(results)
     if verbose:
