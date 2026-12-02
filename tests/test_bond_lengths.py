@@ -85,11 +85,15 @@ def test_every_entry_counts_polyhedra(table):
 
 
 def test_the_counts_add_up_to_each_papers_totals(table):
+    # Where #79 took a record from the paper's raw bond lengths, which hold
+    # a polyhedron fewer than its tables count, the totals use the count the
+    # tables give (n_polyhedra_published).
     poly, bonds = defaultdict(int), defaultdict(int)
     for el, v, anion, cn, rec in entries(table):
         key = (rec['ref'], group_of(el, rec['ref']))
-        poly[key] += rec['n_polyhedra']
-        bonds[key] += rec['n_polyhedra'] * cn
+        n = rec.get('n_polyhedra_published', rec['n_polyhedra'])
+        poly[key] += n
+        bonds[key] += n * cn
     for key, (p, b) in PUBLISHED.items():
         assert (poly[key], bonds[key]) == (p, b), key
 
@@ -129,3 +133,45 @@ def test_output_written_before_the_rename_still_gates():
            'bl_expected_min': 1.83, 'contact_above_floor': True}
     code, reason, evidence = e.classify_site(row, {})
     assert code == 'G6', (code, evidence)
+
+
+# #79: the 14 O2- configurations where the spreadsheet and Hawthorne & Gagne
+# (2024, Table 2) disagreed, settled against each paper's tables and raw bond
+# lengths. (element, valence, CN): the mean the file now holds.
+CHECKED_79 = {
+    ('P', 3, 3): 1.6561, ('Rb', 1, 10): 3.1421, ('Sn', 2, 5): 2.4513,
+    ('Cu', 3, 4): 1.8462, ('Th', 4, 8): 2.4247, ('Np', 7, 6): 2.0482,
+    ('Mg', 2, 5): 2.044, ('Pb', 2, 11): 2.8378, ('Tl', 1, 8): 2.9876,
+    ('Os', 8, 6): 1.8804, ('Yb', 3, 6): 2.2169, ('Yb', 3, 7): 2.2923,
+    ('Yb', 3, 8): 2.3387, ('Yb', 3, 10): 2.4675,
+}
+
+
+def test_the_fourteen_take_the_value_their_paper_supports(table):
+    checked = {(el, v, cn): rec for el, v, anion, cn, rec in entries(table)
+               if anion == 'O' and 'check' in rec}
+    assert set(checked) == set(CHECKED_79)
+    changed = set()
+    for key, mean in CHECKED_79.items():
+        rec = checked[key]
+        c = rec['check']
+        assert rec['mean'] == mean == c['raw_file_mean'], key
+        assert c['issue'] == '#79' and c['reason'] and c['raw_file'], key
+        assert c['hg2024'] is not None, key
+        if c['decision'] == 'changed':
+            changed.add(key)
+            assert c['spreadsheet']['mean'] != mean, key
+            assert round(mean, 3) == c['hg2024'], key
+        else:
+            assert c['decision'] == 'kept' and round(mean, 3) != c['hg2024'], key
+        # a published count above the record's is the tables' count
+        assert rec.get('n_polyhedra_published', rec['n_polyhedra']) >= rec['n_polyhedra']
+    assert changed == {('P', 3, 3), ('Rb', 1, 10), ('Sn', 2, 5), ('Cu', 3, 4),
+                       ('Th', 4, 8), ('Np', 7, 6)}
+
+
+def test_sn2_radius_follows_its_corrected_mean():
+    radii = json.loads((DATA / 'shannon_radii.json').read_text(encoding='utf-8'))
+    table = json.loads((DATA / 'gagne_bond_lengths.json').read_text(encoding='utf-8'))
+    o4 = radii['O']['-2']['4']
+    assert radii['Sn']['2']['5'] == round(table['Sn']['2']['O']['5']['mean'] - o4, 3) == 1.071
