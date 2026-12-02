@@ -238,6 +238,7 @@ def test_every_cation_shannon_lists_has_a_radius(tmp_path):
                       ('O1', 'O2-', 0.5, 0, 0, 1)],
                      [('Sr2+', 2), ('Fe4+', 4), ('O2-', -2)]))
     r = eir.check(p)
-    assert r.code != 'R2', (r.tier, r.code, r.evidence)
+    assert (r.tier, r.code) == ('FLAG', 'M13'), (r.tier, r.code, r.evidence)
+    assert r.evidence.startswith('Fe(4') and 'estimate' in r.evidence, r.evidence
     fe = r.sites[r.sites['element'] == 'Fe'].iloc[0]
     assert abs(float(fe['bvs']) - 4.0) < 0.4
