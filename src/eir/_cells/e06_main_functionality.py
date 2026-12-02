@@ -1988,9 +1988,6 @@ def has_bvs_parameters_for_pair(cation, anion, valence_dict=None):
             }
             cation_valences = common_defaults.get(cation, [])
 
-    if not cation_valences:
-        return False
-
     # CORRECTED: Use bond_valence_params, not bvs_params
     # Also handle the fact that keys are tuples
     for val in cation_valences:
@@ -1998,7 +1995,13 @@ def has_bvs_parameters_for_pair(cation, anion, valence_dict=None):
         if param_key in db_manager.bond_valence_params:
             return True
 
-    return False
+    # v2.0.51 (#67): a valence the file does not state is treated as a
+    # stated one is above. Where none of the element's common valences has
+    # parameters, the pair was dropped, the structure was left with no bonds,
+    # and RaO written without charges, or as Ra0+ O0+, was EXPUNGE (P) as an
+    # unreadable file, where RaO written Ra2+ O2- was NOT_ASSESSED (R1). The
+    # pair is kept: the site has no sum, and R1 names the ion.
+    return any(k[2] == anion for k in db_manager.bond_valence_params)
 
 def auto_select_bond_types(processed_data, valences=None):
     """
@@ -3679,6 +3682,26 @@ def _packing_valences(file_path, pair_valences):
         vals.pop(_el, None)
     return vals
 
+# v2.0.51 (#67): WHERE A VALENCE COMES FROM, AND WHAT AN ASSUMED ONE MAY DO.
+#
+# Eir never stops to ask for an oxidation state. Each element at each site
+# takes, in order: the valence its own atoms carry in the file (a charge on
+# the type symbol, or the _atom_type oxidation number); the one the user
+# gives (config.json beside the CIFs, oxidation_states={...}, --ox), which
+# the batch also fills from the file's element-level oxidation numbers;
+# otherwise the element's first common valence in
+# Data/common_oxidation_states.json, or a fixed default where that has
+# none. A stated valence of zero (ICSD's 0+, which means unset) is not a
+# valence. The last two are ASSUMED: the site is summed at them, and M15
+# (CELL 7b) flags it and names the valence, so a structure judged on a
+# valence nobody stated is FLAG at best, as one judged on an estimate is
+# (#11). Until 2.0.51 Eir stopped and asked only when the file had a
+# formula (_chemical_formula_sum) and stated no valences; without a formula,
+# or with 0+, it assumed and certified: MnO written without charges was
+# ACCEPT, and GeI2 was summed as Ge(4+).
+ASSUMED_VALENCE_SOURCES = ('database', 'fallback')
+
+
 def auto_assign_valences(processed_data, user_oxidation_states=None, per_atom_valences=None):
     """
     Assign oxidation states with priority:
@@ -4949,6 +4972,29 @@ def process_single_cif(file_path, user_oxidation_states=None):
             per_atom_valences
         )
 
+        # v2.0.51 (#67): the valences Eir assumed (ASSUMED_VALENCE_SOURCES)
+        # and, where the file gives a formula, what it sums to with them.
+        # M15 (CELL 7b) names both.
+        _used, _assumed = {}, {}
+        for _si in (final_data_with_valences.get(block_name) or {}).get(
+                'sites_with_bonds', {}).values():
+            for _el, _v in (_si.get('confirmed_valences') or {}).items():
+                _used.setdefault(_el, set()).add(_v)
+                if ((_si.get('valence_sources') or {}).get(_el)
+                        in ASSUMED_VALENCE_SOURCES):
+                    _assumed[_el] = _v
+        results['metadata']['valences_assumed'] = (
+            ', '.join(f'{_e}{float(_v):+g}' for _e, _v in sorted(_assumed.items()))
+            or None)
+        _charge = None
+        _f = results['metadata'].get('chemical_formula')
+        if _assumed and isinstance(_f, str) and _f.strip() not in ('N/A', '?', '.', ''):
+            _comp = parse_chemical_formula(_f)
+            if _comp and all(len(_used.get(_e, ())) == 1 for _e in _comp):
+                _charge = round(sum(_n * float(next(iter(_used[_e])))
+                                    for _e, _n in _comp.items()), 3)
+        results['metadata']['assumed_valence_charge'] = _charge
+
         # Step 5: Perform calculations
         calculated_results = perform_calculations_and_report(
         final_data_with_valences, site_occupancies=site_occupancies_data,
@@ -6057,6 +6103,8 @@ def process_single_cif(file_path, user_oxidation_states=None):
 # collect_unique_elements_from_cifs removed at v2.0.13: superseded by
 # prompt_for_oxidation_states, which collects the elements it needs
 # from the parsed structures rather than by re-reading the CIFs.
+# prompt_for_oxidation_states removed at v2.0.51 (#67): Eir no longer stops
+# to ask (see ASSUMED_VALENCE_SOURCES).
 def recommended_index(result):
     """(name, value) of the instability index to quote for this structure.
 
@@ -6166,111 +6214,6 @@ def _prepare_all(cif_files, override_oxidation_states,
     return _measured_map(cif_files, _fn, announce=announce,
                          weight=lambda p: os.path.getsize(str(p)))
 
-
-def prompt_for_oxidation_states(elements):
-    """
-    Interactive prompt for oxidation state assignment.
-    Shows smart defaults based on oxide chemistry, allows user override.
-
-    Args:
-        elements: set of element symbols
-
-    Returns:
-        dict mapping element → oxidation state {e.g., 'Ti': 4, 'Na': 1}
-    """
-    # Smart defaults for oxide battery materials AND halides/sulfides
-    OXIDE_DEFAULTS = {
-        # Alkali metals
-        'Li': 1, 'Na': 1, 'K': 1, 'Rb': 1, 'Cs': 1,
-        # Alkaline earth
-        'Mg': 2, 'Ca': 2, 'Sr': 2, 'Ba': 2,
-        # Transition metals (oxide battery cathodes)
-        'Ti': 4,   # Ti⁴⁺ most common in oxides
-        'V': 5,    # V⁵⁺ in V₂O₅
-        'Cr': 3,   # Cr³⁺ in chromites
-        'Mn': 4,   # Mn⁴⁺ in MnO₂, battery cathodes (can also be 2, 3)
-        'Fe': 3,   # Fe³⁺ slightly more common (can also be 2)
-        'Co': 3,   # Co³⁺ in LiCoO₂
-        'Ni': 2,   # Ni²⁺ in most cathodes
-        'Cu': 2,   # Cu²⁺ most common
-        'Zn': 2,   # Zn²⁺ only
-        'Cd': 2,   # Cd²⁺ only
-        # Other common
-        'Al': 3, 'Sb': 5, 'Sn': 4, 'Zr': 4, 'Nb': 5, 'Mo': 6, 'W': 6,
-        # Anions (oxides, halides, chalcogenides)
-        'O': -2, 'F': -1, 'Cl': -1, 'Br': -1, 'I': -1,
-        'S': -2, 'Se': -2, 'Te': -2,
-        'N': -3, 'P': -3, 'As': -3, 'H': -1,
-    }
-
-    print("\n" + "="*80)
-    print("OXIDATION STATE ASSIGNMENT")
-    print("="*80)
-    print("Please confirm oxidation states for elements found in your CIF files.")
-    print("Defaults are shown in [brackets] - press ENTER to accept, or type new value.")
-    print("="*80 + "\n")
-
-    oxidation_states = {}
-
-    # Sort: anions last, then alphabetical
-    anions = sorted([e for e in elements if e in ['O', 'F', 'S', 'Cl', 'Br', 'I']])
-    cations = sorted([e for e in elements if e not in anions])
-    sorted_elements = cations + anions
-
-    for element in sorted_elements:
-        # Get default suggestion
-        default = OXIDE_DEFAULTS.get(element)
-
-        if default is not None:
-            prompt_text = f"  {element:>2s} oxidation state [{default:+d}]: "
-        else:
-            # Check database
-            common_states = db_manager.get_common_oxidation_states(element)
-            if common_states:
-                # For elements with multiple common states, show options
-                states_str = ', '.join([f"{s:+d}" for s in common_states])
-                default = common_states[0]  # Suggest first
-                prompt_text = f"  {element:>2s} oxidation state (common: {states_str}) [{default:+d}]: "
-            else:
-                prompt_text = f"  {element:>2s} oxidation state [?]: "
-                default = None
-
-        while True:
-            try:
-                user_input = input(prompt_text).strip()
-
-                if user_input == '' and default is not None:
-                    # Accept default
-                    oxidation_states[element] = default
-                    break
-                elif user_input != '':
-                    # Parse user input
-                    valence = int(user_input)
-                    oxidation_states[element] = valence
-                    break
-                else:
-                    # No default and no input
-                    print("    ERROR: Please enter an oxidation state")
-
-            except ValueError:
-                print("    ERROR: Please enter a valid integer (e.g., 4, -2)")
-
-    # Show summary
-    print("\n" + "="*80)
-    print("OXIDATION STATES CONFIRMED:")
-    print("="*80)
-    for element in sorted_elements:
-        valence = oxidation_states[element]
-        print(f"  {element:>2s}: {valence:+g}")
-    print("="*80 + "\n")
-
-    # Final confirmation
-    confirm = input("Proceed with these oxidation states? [Y/n]: ").strip().lower()
-    if confirm and confirm not in ['y', 'yes', '']:
-        print("\nAborted by user")
-        return None
-
-    return oxidation_states
 
 def batch_process_directory(directory_path):
     """
@@ -6406,14 +6349,14 @@ def batch_process_directory(directory_path):
 
     # List problematic files (only truly ambiguous/missing)
     if ambiguous_files:
-        print(f"\n  ⚠ Ambiguous files (will use fallback):")
+        print(f"\n  ⚠ Ambiguous files (valences assumed where unstated, M15):")
         for fn in ambiguous_files[:20]:
             print(f"    - {fn}")
         if len(ambiguous_files) > 20:
             print(f"    ... and {len(ambiguous_files) - 20} more")
 
     if missing_files:
-        print(f"\n  ⚠ Missing oxidation state files (will use fallback):")
+        print(f"\n  ⚠ Missing oxidation state files (valences assumed, M15):")
         for fn in missing_files[:20]:
             print(f"    - {fn}")
         if len(missing_files) > 20:
@@ -6427,22 +6370,25 @@ def batch_process_directory(directory_path):
             for fn in per_atom_explicit_files:
                 f.write(f"{fn},per_atom_explicit,Mixed valence resolved - no action needed\n")
             for fn in ambiguous_files:
-                f.write(f"{fn},ambiguous,Needs fallback oxidation states\n")
+                f.write(f"{fn},ambiguous,Valences assumed where unstated; flagged M15\n")
             for fn in missing_files:
-                f.write(f"{fn},missing,No oxidation states found\n")
+                f.write(f"{fn},missing,No oxidation states found; valences assumed and flagged M15\n")
         print(f"\n  Review list exported to: {review_path}")
 
     # ============================================================================
     # STEP 3: Prompt for FALLBACK values only if needed
     # ============================================================================
+    # v2.0.51 (#67): nothing stops to ask (see ASSUMED_VALENCE_SOURCES). This
+    # prompted in the notebook and raised OxidationStatesNeeded in the
+    # package, and only for files with a formula; every unstated valence is
+    # now assumed and flagged (M15), and config.json states them.
     fallback_oxidation_states = {}
 
     if elements_needing_fallback and override_oxidation_states is None:
-        print(f"\n{len(elements_needing_fallback)} elements need fallback oxidation states:")
-        print(f"  {', '.join(sorted(elements_needing_fallback))}")
-        print(f"\nThese will be used ONLY when CIF values are ambiguous/missing.")
-
-        fallback_oxidation_states = prompt_for_oxidation_states(elements_needing_fallback)
+        print(f"\n{len(elements_needing_fallback)} elements have no stated valence "
+              f"in some files: {', '.join(sorted(elements_needing_fallback))}")
+        print("  Each is taken at its first common valence and the site is "
+              "flagged (M15). To state them, put a config.json beside the CIFs.")
 
     # ============================================================================
     # STEP 4: Process each file with per-file oxidation state resolution

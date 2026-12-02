@@ -79,13 +79,13 @@ MgO.cif  ·  Mg O  ·  F m -3 m
 
 The verdict comes first, in plain English, then the number to quote. Beside the CIF Eir writes a one-page report: the verdict and what decided it, the four facets, the seven geometry screens, every site against the bond lengths measured for that ion, and a drawing of each coordination polyhedron.
 
-Most Rietveld programs write element symbols without charges, and Eir does not guess oxidation states. Give them with `--ox`, or put a `config.json` beside the file:
+Most Rietveld programs write element symbols without charges. Where a file states no usable oxidation state for an element (no charge, or ICSD's `0+`), Eir does not stop: it sums the element at the first of its usual valences in `Data/common_oxidation_states.json`, which list them lowest first, and flags every site summed that way (FLAG, M15), naming the valence and, where the file gives a formula, what the formula sums to at the valences assumed. A structure judged on a valence nobody stated is never certified. For a full verdict, give them with `--ox`, or put a `config.json` beside the file:
 
 ```bash
 eir check refined.cif --ox Na=1,Ni=2,Mn=4,O=-2
 ```
 
-Try it on the constructed structures in [examples/](examples/): `MgO.cif` passes, `MgO_wrong_cell.cif` carries a lattice parameter as a transcription error might, and `SrTiO3_refined.cif` needs `--ox Sr=2,Ti=4,O=-2`.
+Try it on the constructed structures in [examples/](examples/): `MgO.cif` passes, `MgO_wrong_cell.cif` carries a lattice parameter as a transcription error might, and `SrTiO3_refined.cif` states no valences: with `--ox Sr=2,Ti=4,O=-2` it passes, and without it it is FLAG (M15), because Eir takes Ti as +3, its first usual valence, at which the formula sums to −1.
 
 ### From Python
 
@@ -113,7 +113,7 @@ This runs the same pipeline as the notebook, on every CIF in the folder, and wri
 eir validate
 ```
 
-runs the 44 tests against structures whose answers are known by hand, the 19 gate tests, the 10 coordination-shell tests, the six tests of the two Fd-3m settings, the 56 parsing tests (type symbols, labels, bond lists, data blocks and symmetry as other programs write them, polyanions, molecular carbon, anions, hydrogen, halogens stated positive, alternative positions, the lithium floor, mobile ions, labels written at one position, dopants on mobile-ion positions, a file with no site to assess, estimated bond lengths, parameters with the valence unstated) and the structural self-check. Run it again after changing anything.
+runs the 44 tests against structures whose answers are known by hand, the 20 gate tests, the 10 coordination-shell tests, the six tests of the two Fd-3m settings, the 56 parsing tests (type symbols, labels, bond lists, data blocks and symmetry as other programs write them, polyanions, molecular carbon, anions, hydrogen, halogens stated positive, alternative positions, the lithium floor, mobile ions, labels written at one position, dopants on mobile-ion positions, a file with no site to assess, estimated bond lengths, parameters with the valence unstated) and the structural self-check. Run it again after changing anything.
 
 ### The notebook
 
@@ -128,7 +128,7 @@ jupyter lab Eir.ipynb
 
 1. **Run the cells from the top.** Eir reads its reference tables from `Data/`, so start Jupyter in the repository folder.
 2. **Check the installation.** CELL 6 runs `VALIDATE()`. It raises if any test fails.
-3. **Point it at your CIFs.** CELL 9 asks for a folder and processes every CIF in it. Oxidation states come from a `config.json` in that folder, from the CIF itself, or interactively:
+3. **Point it at your CIFs.** CELL 9 asks for a folder and processes every CIF in it. Oxidation states come from the CIF itself or from a `config.json` in that folder; where neither gives one, the element's first usual valence is taken and the site flagged (M15), as in the package:
 
    ```json
    {"Na": 1, "Ni": 2, "Mn": 4, "O": -2}
@@ -200,7 +200,8 @@ The history in this repository was rebuilt in 2026 from dated copies of every ve
 - G7, which expunges a site missing bonds, was set on the 200-entry regression set, where it fires on nothing. On 4,806 ICSD spinels, perovskites, pyrochlores and fluorites it fires once, on ICSD 69461, which G2 already expunges. From 2.0.50 its coordination floor is the larger of the smallest CN in the radius file and the smallest Gagné measured for the ion and ligand, so it no longer falls when the radius file reaches lower, for ions Gagné measured bonded to O or N.
 - Homopolar anion units are found by distance and charge: two atoms of one anion element inside the pair's bond window (O–O 1.20 to 1.60 Å, S–S 1.95 to 2.30, Se–Se 2.25 to 2.60, Te–Te 2.65 to 3.00, N–N 1.08 to 1.30), at any occupancy, where the file states a charge for at least one of the two atoms and every charge it states is −1 or a fraction between −1 and 0, or the formula is at least 35% short of positive charge (anions at their ordinary charges, cations at the valence Eir assigns, each atom counted by the multiplicity the file states) and the model holds every element the formula names (a hydrate whose H are not located would otherwise read as anion-rich). A file that types pyrite as Fe(4+) and S(2−) balances, so its S–S bond still reaches G2; so does an O–O, S–S or N–N contact shorter than its window (some superoxides at 1.09 to 1.19 Å, azides at 1.06 Å), which is read as a fault, and so does a contact between two units. Eir's parameters describe the single ion (O²⁻, S²⁻, N³⁻), not the unit, so the sums of cations bonded to these units are not assessed (R8); and so is the nearest cation to each unit atom, which catches a unit reached only through hydrogen bonds (the H of ammonium in an azide). Cations bonded to each other (hyponitrite and dinitramide N-N, closo-borate B-B) are still expunged on G5 for that bond.
 - The half-lattice shift screen counts an anion on a special position once for each symmetry operation that leaves it in place, so the shell spread it reads is understated there and some misplaced cations go unproposed. Counting each anion once is not yet safe: on disordered models it proposes shifts that are not there.
-- An ion with no bond valence parameters for its anion is reported as NOT_ASSESSED (R1). Pr⁴⁺–O, U³⁺–O, Np³⁺–O, Ag²⁺–O and Ra²⁺–O are among them: the values Eir carried for these until 2.0.46 are in no release of Brown's table, no other source was recorded, and Chen and Adams (2017) either do not cover them or fit them to fewer than three environments (Ag²⁺–O, two).
+- An ion summed at a valence neither the file nor you stated is FLAG at best (M15), whatever else is found; state it with `--ox` or `config.json`. Until 2.0.51 Eir stopped and asked only when the file had a formula, and otherwise assumed silently and could certify (#67).
+- An ion with no bond valence parameters for its anion is reported as NOT_ASSESSED (R1), whether or not the file states its valence. Until 2.0.51, written without charges or with ICSD's `0+`, such a pair was dropped, and a structure left with no bonds was expunged as unreadable (P). Pr⁴⁺–O, U³⁺–O, Np³⁺–O, Ag²⁺–O and Ra²⁺–O are among them: the values Eir carried for these until 2.0.46 are in no release of Brown's table, no other source was recorded, and Chen and Adams (2017) either do not cover them or fit them to fewer than three environments (Ag²⁺–O, two).
 - An ion with no measured bond lengths in Gagné's surveys, which cover bonds to O and N, is judged against an estimate and is FLAG at best: interpolated in valence between two measured valences of the same ion, each measured at, or interpolated to, the site's coordination number (Ni³⁺ between Ni²⁺ and Ni⁴⁺), otherwise the sum of Shannon radii. Each estimate carries a band. For a Shannon sum to O or N it is the 95th percentile of how far such sums miss Gagné's means: 5.3% where the radius file holds the cation's radius at the site's coordination number, 23.8% where it is borrowed from another; `tools/measure_bands.py` reproduces both. The rest are chosen: 23.8% for a sum at a fractional valence or to S, Se, Te or a halide, which nothing measured calibrates, and 15.7% for valence interpolation. A site within its band is FLAG (M13), beyond it FLAG (M14). NOT_ASSESSED (R3) is left for an ion with no estimate either, and for a site bonded to more than one kind of anion, whose expected length Eir takes for the first anion listed.
 
 Each will gain a `VALIDATE()` test as it is addressed.

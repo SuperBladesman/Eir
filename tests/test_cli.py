@@ -23,10 +23,13 @@ def test_check(examples):
     assert (examples / 'MgO.eir.html').exists()
 
 
-def test_check_needs_oxidation_states(examples):
+def test_check_without_oxidation_states_flags(examples):
+    # #67: assumed and flagged, not refused; --strict fails on it
     r = run('check', examples / 'SrTiO3_refined.cif', '--no-report')
-    assert r.returncode == 3
-    assert '--ox' in r.stderr
+    assert r.returncode == 0, r.stderr
+    assert 'FLAG' in r.stdout and 'taken as' in r.stdout
+    r = run('check', examples / 'SrTiO3_refined.cif', '--no-report', '--strict')
+    assert r.returncode == 1
 
 
 def test_check_with_ox(examples):

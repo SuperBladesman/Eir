@@ -48,8 +48,11 @@ class EirError(RuntimeError):
 
 
 class OxidationStatesNeeded(EirError):
-    """The file does not say what the oxidation states are, and Eir needs
-    them. Pass oxidation_states={...}, or put a config.json beside the CIF."""
+    """Kept so that code catching it still runs; engine 2.0.51 (#67) no
+    longer raises it. Where a file states no valence for an element, Eir
+    takes the element's first common valence and flags the site (M15).
+    Pass oxidation_states={...}, or put a config.json beside the CIF, to
+    state them."""
 
     def __init__(self, elements):
         self.elements = sorted(elements)
@@ -99,18 +102,13 @@ def _capture(verbose):
 
 @contextlib.contextmanager
 def _settings(e, workers=None):
-    """Temporarily set engine options, and replace the interactive
-    oxidation-state prompt with an error that says what is missing."""
-    saved = {'EIR_WORKERS': e.EIR_WORKERS,
-             'prompt_for_oxidation_states': e.prompt_for_oxidation_states}
-
-    def _no_prompt(elements):
-        raise OxidationStatesNeeded(elements)
+    """Temporarily set engine options. Engine 2.0.51 (#67) no longer stops
+    to ask for oxidation states, so there is no prompt to replace."""
+    saved = {'EIR_WORKERS': e.EIR_WORKERS}
 
     try:
         if workers is not None:
             e.EIR_WORKERS = 'auto' if workers in (0, 'auto') else int(workers)
-        e.prompt_for_oxidation_states = _no_prompt
         yield
     finally:
         for k, v in saved.items():

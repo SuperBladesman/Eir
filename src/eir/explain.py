@@ -219,6 +219,14 @@ def _reason_sentence(code, reason, site):
             'between measured valences of the same ion where there are two, '
             'otherwise the sum of Shannon radii. An estimate can raise doubt '
             'but cannot certify a structure, so the entry is flagged.',
+        'valence_assumed':
+            f'The file states no usable oxidation state for '
+            f'{el or "this element"} (no charge, or ICSD\u2019s 0+), so Eir '
+            f'summed it at the first of its usual valences, given in the '
+            f'evidence. A result built on a valence nobody stated can raise '
+            f'doubt but cannot certify a structure, so the entry is flagged. '
+            f'Give the oxidation states with --ox, or a config.json beside '
+            f'the file, for a full verdict.',
         'polyhedron_size_off_estimate':
             f'The bonds of {ion}{at} are, on average, further from the '
             f'estimated bond length than the band in the evidence allows: '

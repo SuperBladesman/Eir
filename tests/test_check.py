@@ -38,10 +38,15 @@ def test_oxidation_states_from_argument(examples):
     assert set(r.sites['element']) == {'Sr', 'Ti'}
 
 
-def test_oxidation_states_needed(examples):
-    with pytest.raises(eir.OxidationStatesNeeded) as err:
-        eir.check(examples / 'SrTiO3_refined.cif')
-    assert set(err.value.elements) == {'Sr', 'Ti'}
+def test_unstated_valences_are_assumed_and_flagged(examples):
+    # #67: Eir no longer stops to ask. The file states no valences, so Sr and
+    # Ti are summed at the first of their usual valences, Ti at +3, and the
+    # entry is FLAG (M15), with the formula's sum at those valences.
+    r = eir.check(examples / 'SrTiO3_refined.cif')
+    assert (r.tier, r.code) == ('FLAG', 'M15')
+    assert 'Ti taken as +3' in r.evidence and 'sums to -1' in r.evidence
+    assert set(r.sites['pgrm_code']) == {'M15'}
+    assert 'cannot certify' in r.explanation()['reason']
 
 
 def test_config_json_beside_the_cif(examples):
