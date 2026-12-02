@@ -17,6 +17,8 @@ The order matters. A bond valence sum is computed from bond lengths, so a length
 
 Eir was written to screen the Inorganic Crystal Structure Database (ICSD) at scale. Version 1.2 accompanied the rock salt study in *Dalton Transactions* (2026). The current version, 2.0.51, comes from a rebuild that checks the geometry before it reads the chemistry.
 
+**[Alin](https://superbladesman.github.io/Alin/)**, Eir's companion, works one ion or one site at a time: Shannon's radii against measured bond lengths, every published bond valence parameter set with the one Eir uses marked, and calculators that say which values they used. Its audit of the reference data found the errors fixed in 2.0.51.
+
 ## What Eir checks
 
 Four facets, asked in order; the first failure stops the assessment. Two Reference questions come early, because otherwise the geometry gates would judge Eir's misreading rather than the file: R7 (Eir has not read the file's symmetry) is asked before everything, and R5 (a coordination compound) before G.
@@ -172,7 +174,7 @@ outputs/
 
 ## Reference data
 
-`Data/` holds the five tables Eir reads: bond valence parameters, Gagné's measured bond lengths, Shannon radii, common oxidation states and element categories. [Data/README.md](Data/README.md) gives the source of each.
+`Data/` holds the five tables Eir reads: bond valence parameters, Gagné's measured bond lengths, Shannon radii, common oxidation states and element categories. [Data/README.md](Data/README.md) gives the source of each. [Alin](https://superbladesman.github.io/Alin/) shows them ion by ion, with the audit that checked them ([source](https://github.com/SuperBladesman/Alin)).
 
 ## Versions
 
