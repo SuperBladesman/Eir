@@ -42,6 +42,10 @@ Every surviving version of Eir, newest first, with UK dates. Each released versi
 
 ## Eir 2.0 series
 
+### 2.0.51 – unreleased
+
+- **Gagné's (2021) nitride parameters, where they rest on enough polyhedra** (#77). Eir reads Gagné's (2021) survey of inorganic nitrides for its N³⁻ bond lengths but took its N³⁻ bond valence parameters from Brown's compilation, which predates it: of 87 usable entries, 35 were Brese and O'Keeffe's (1991) extrapolations with b fixed at 0.37 and 13 Brown's private communications. Against Gagné's measured nitride means, at each ion's commonest coordination with at least five polyhedra (30 ions), a regular polyhedron with those parameters missed by a median 1.2%, and the large monovalent cations were badly underbonded: Rb⁺N₈ at its measured mean summed to 0.72 v.u. and Cs⁺ at CN 8 to 12 to 0.59 to 0.77. Gagné (2021, *Chem. Sci.* **12**, 4599, Table 1) fitted R₀ and b for 76 cations to that survey, but many on one to three polyhedra, some mixed O/N; with all 76, rock-salt GdN sums to 1.93 v.u. (2.85 before) and TbN, DyN and SmN to 2.14 to 2.19. So, by the rule NRM set (2 Dec 2026; both thresholds chosen), his fit replaces any entry where it rests on at least 10 nitride polyhedra and fills a pair nothing else gives where it rests on at least 3: 32 entries, 28 of them replacing Brown's rows or Chen and Adams's Nb⁵⁺–N (kept, with their values and the reason, in `bvs_parameters_excluded.json`), and four new, for N⁵⁺, Ce³⁺, Eu³⁺ and W⁶⁺, whose nitrides were NOT_ASSESSED (R1). Each records how Gagné fitted it (`gagne2021_fit`) and on how many polyhedra (`n_polyhedra`). V²⁺, V⁵⁺, Cr⁵⁺, Cr⁶⁺, Mn⁵⁺, Co⁺ and Au⁺, which he alone gives and on fewer than three, still have none. Rb⁺, Cs⁺, K⁺, Na⁺, Li⁺, Sr²⁺, Ba²⁺, Ca²⁺ and La³⁺ change most. `tools/audit_bv_table.py --gagne2021 TABLE1.csv` checks the entries and the rule against a copy of Table 1. REGRESSION_77
+
 ### 2.0.50 – 25 November 2026
 
 **An ion with no measured bond lengths is judged against an estimate and flagged; every radius is Shannon's, a straight line between his, or measured; Brese and O'Keeffe's parameters serve elements with one valence**

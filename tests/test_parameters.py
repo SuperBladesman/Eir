@@ -35,7 +35,7 @@ def test_every_entry_is_for_the_charge_eir_gives_its_anion(table):
 
 def test_every_entry_names_its_source(table):
     refs = {v['reference'] for v in table.values()}
-    assert refs == {'Gagne2015', 'Brown_2020', 'Brown_2009_Table2_ref54',
+    assert refs == {'Gagne2015', 'Gagne2021', 'Brown_2020', 'Brown_2009_Table2_ref54',
                     'ChenAdams2017_softNC1', 'GilsonBurns2021'}, refs
     assert all(v.get('brown_code') for v in table.values()
                if v['reference'] in ('Gagne2015', 'Brown_2020'))
@@ -123,7 +123,8 @@ def test_unstated_valence_rows_serve_one_valence_elements_only(table):
     gagne = json.loads((DATA / 'gagne_bond_lengths.json').read_text(encoding='utf-8'))
     rows = {ast.literal_eval(k): v for k, v in table.items()
             if v.get('valence_in_source') == 'unstated'}
-    assert len(rows) == 53
+    # 53 in 2.0.50; Ag+-N gave way to Gagne (2021) in 2.0.51 (#77)
+    assert len(rows) == 52
     for (m, v, x), e in rows.items():
         assert (e['reference'], e['brown_code']) == ('Brown_2020', 'b')
         assert common[m] == [v] and sorted({int(q) for q in gagne[m]}) == [v], m
@@ -194,3 +195,32 @@ def test_the_radii_follow_the_agreed_rule():
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     assert m.main(['audit_radii.py', str(root / 'tests' / 'data' / 'shannon_1976.json')]) == 0
+
+
+def test_well_sampled_nitride_pairs_take_gagne_2021(table):
+    # #77: Gagne (2021), Chem. Sci. 12, 4599, Table 1, replaces any entry
+    # where his fit rests on at least 10 nitride polyhedra and fills a pair
+    # nothing else gives where it rests on at least 3 (NRM, 2 Dec 2026)
+    g21 = {ast.literal_eval(k): v for k, v in table.items() if v['reference'] == 'Gagne2021'}
+    assert len(g21) == 32
+    assert {k[2] for k in g21} == {'N'} and all(v['anion_charge'] == -3 for v in g21.values())
+    assert all(v['n_polyhedra'] >= 3 for v in g21.values())
+    assert {v['gagne2021_fit'] for v in g21.values()} <= {
+        'refined', 'R0 fixed to its predicted value', 'B fixed to its family average',
+        'B fixed to 0.399'}
+    # a pair Eir could not assess before, and one it replaced
+    w = table["('W', 6, 'N')"]
+    assert (w['r0'], w['b'], w['n_polyhedra']) == (2.026, 0.399, 27)
+    rb = table["('Rb', 1, 'N')"]
+    assert (rb['r0'], rb['b'], rb['gagne2021_fit'], rb['n_polyhedra']) == (1.914, 0.639, 'refined', 29)
+    gone = json.loads((DATA / 'bvs_parameters_excluded.json').read_text())
+    old = gone["('Rb', 1, 'N')"]
+    assert (old['r0'], old['b'], old['brown_code']) == (2.37, 0.37, 'b')
+    assert '#77' in old['reason']
+    # a pair changed twice keeps its earlier value
+    assert gone["('Nb', 5, 'N')"]['replaced_before']['reference'] == 'Brown_2020'
+    # a fit on two polyhedra does not replace Brese and O'Keeffe's Gd3+-N
+    assert table["('Gd', 3, 'N')"]['reference'] == 'Brown_2020'
+    # nor fill a pair on one (V5+-N)
+    assert "('V', 5, 'N')" not in table
+
