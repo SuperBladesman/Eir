@@ -224,3 +224,20 @@ def test_well_sampled_nitride_pairs_take_gagne_2021(table):
     # nor fill a pair on one (V5+-N)
     assert "('V', 5, 'N')" not in table
 
+
+
+def test_every_cation_shannon_lists_has_a_radius(tmp_path):
+    # #78: Fe(4+) (Shannon: CN 6, 0.585 A) was missing, so an SrFeO3 with its
+    # valences stated was NOT_ASSESSED (R2, no ionic radius)
+    table = json.loads((DATA / 'shannon_radii.json').read_text(encoding='utf-8'))
+    assert table['Fe']['4'] == {'6': 0.585}
+    p = tmp_path / 'srfeo3.cif'
+    from test_reading import cif
+    p.write_text(cif('srfeo3', (3.851, 3.851, 3.851, 90, 90, 90), 'P m -3 m',
+                     [('Sr1', 'Sr2+', 0.5, 0.5, 0.5, 1), ('Fe1', 'Fe4+', 0, 0, 0, 1),
+                      ('O1', 'O2-', 0.5, 0, 0, 1)],
+                     [('Sr2+', 2), ('Fe4+', 4), ('O2-', -2)]))
+    r = eir.check(p)
+    assert r.code != 'R2', (r.tier, r.code, r.evidence)
+    fe = r.sites[r.sites['element'] == 'Fe'].iloc[0]
+    assert abs(float(fe['bvs']) - 4.0) < 0.4
