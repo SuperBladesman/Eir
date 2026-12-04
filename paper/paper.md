@@ -72,6 +72,6 @@ Version 2.0.46 was tested against 4,806 ICSD structures in four families (1,881 
 
 # Acknowledgements
 
-I thank Jianing Zhong, Jiaqi Lyu, Ming He and Peter Gross (University of Sheffield) for testing `Eir` and hunting its bugs. This work received no specific funding.
+I thank Peter Gross and the doctoral researchers in my group at the University of Sheffield for testing `Eir` and hunting its bugs. This work received no specific funding.
 
 # References
