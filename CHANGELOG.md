@@ -4,6 +4,10 @@ Every surviving version of Eir, newest first, with UK dates. Each released versi
 
 ## The eir-bvs package
 
+### Unreleased
+
+**Close anion pairs are reported (#94).** A new `anion_close_pairs` column says how many anion pairs lie under the packing floor, how many the alternatives rule sets aside as complementary, and, for pairs it cannot, the shortest one with the forced co-occupation (occupancy sum minus one). G2's evidence string carries the same text. Reporting only: no verdict, tier or threshold changes.
+
 ### eir-bvs 2.2.0 – 2 December 2026
 
 **The 2.0.51 engine, which no longer stops to ask for valences.** `eir.check()`, `eir.check_folder()`, `eir check` and `eir batch` assume a valence the file does not state and flag it (M15), where they raised `OxidationStatesNeeded` (exit status 3 at the command line); the exception is kept only so that code catching it still runs. That changes what the package does, hence 2.2.0 rather than 2.1.5. The plain-English explanations cover `valence_assumed` (M15) and `no_valence_to_assume` (R1). The data change with #77, #78, #79 and #85. Nothing else in the package changed.

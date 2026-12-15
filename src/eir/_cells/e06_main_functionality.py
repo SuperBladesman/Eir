@@ -5758,6 +5758,10 @@ def process_single_cif(file_path, user_oxidation_states=None):
         # and 'zero' must not be the same test in a function whose None
         # switches a gate off.
         results['anion_anion_min'] = None if _aa is None else round(_aa, 4)
+        # #94: what the alternatives rule did with the anion pairs under the
+        # floor. Reporting only: no gate reads it.
+        results['anion_close_pairs'] = anion_close_summary(
+            _ANION_CLOSE.pop(str(file_path), None))
         results['cation_cation_min'] = None if _cc is None else round(_cc, 4)
         # v2.0.46: the floor depends on the pair (MONOVALENT_PAIR_MIN), so
         # the contact nearest its own floor decides, and is reported
@@ -6568,6 +6572,7 @@ def batch_process_directory(directory_path):
                     'cif_sign_inversion': result.get('cif_sign_inversion'),
                     'cif_sign_inversion_detail': result.get('cif_sign_inversion_detail'),
                     'anion_anion_min': result.get('anion_anion_min'),
+                    'anion_close_pairs': result.get('anion_close_pairs'),  # #94
                     'structure_homopolar_unit': result.get('homopolar_unit'),  # v2.0.48
                     'polyanion_edge_min': result.get('polyanion_edge_min'),  # v2.0.46
                     'alternative_contacts_set_aside': result.get(

@@ -243,6 +243,36 @@ def test_alternative_positions_are_not_a_g1_contact(tmp_path):
     assert 'N1-O1 0.528 A' in str(r.structure['alternative_contacts_set_aside'])
 
 
+def _split_oxygen(tmp_path, occ):
+    # two oxygen positions 2.0 A apart (under the 2.35 A floor), each at occ
+    return run(tmp_path, cif('split_o', (5.0,) * 3 + (90,) * 3, 'P 1',
+                             [('Na1', 'Na1+', 0, 0, 0, 1),
+                              ('O1', 'O2-', 0.5, 0.5, 0.3, occ),
+                              ('O2', 'O2-', 0.5, 0.5, 0.7, occ)],
+                             [('Na1+', 1), ('O2-', -2)]))
+
+
+def test_close_anion_pairs_are_reported_as_complementary(tmp_path):
+    # #94: occupancies summing to 1.00 are alternatives; say so
+    r = _split_oxygen(tmp_path, 0.5)
+    assert r.code != 'G2'
+    assert '1 anion pair(s) under the floor: 1 complementary' in str(
+        r.structure['anion_close_pairs'])
+    assert ', 0 not' in str(r.structure['anion_close_pairs'])
+
+
+def test_g2_on_an_overfull_pair_reports_the_forced_co_occupation(tmp_path):
+    # #94: 0.59 + 0.59 cannot be filled one at a time; at least 0.18 of
+    # cells must hold both, and the evidence says so. Reporting only: the
+    # verdict is G2 with or without the extra text.
+    r = _split_oxygen(tmp_path, 0.59)
+    assert r.code == 'G2'
+    acp = str(r.structure['anion_close_pairs'])
+    assert '1 not' in acp
+    assert 'O1-O2 2.000 A' in acp
+    assert 'sum to 1.18' in acp and 'at least 0.18' in acp
+
+
 def test_a_crushed_carbonate_is_still_caught(tmp_path):
     import math
     a, c0 = 8.0, 0.5
