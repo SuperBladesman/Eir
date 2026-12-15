@@ -4206,6 +4206,30 @@ def _position_occupancies(st, esd=None):
 # mixed sites over by 2.6 to 12% (176514, 176515, 45742, 45743) become
 # EXPUNGE.
 _POSITION_OVERFULL = {}      # str(cif path) -> overfull_positions(), read by CELL 2
+# #94: every anion pair the packing scan found under the floor, whether the
+# model can fill them one at a time or not: str(cif path) ->
+# {(label, label): [distance, forced co-occupation, passes the alternatives rule]}
+_ANION_CLOSE = {}
+
+
+def anion_close_summary(close, aa=None):
+    """#94. Say what the alternatives rule did with the anion pairs under the
+    floor. A pair whose occupancies sum to more than one cannot be filled one
+    at a time: by counting, at least (sum - 1) of the cells hold both, which
+    is the forced co-occupation. Reporting only; no verdict reads this.
+    None where no pair is under the floor."""
+    if not close:
+        return None
+    fail = {k: v for k, v in close.items() if not v[2]}
+    out = (f'{len(close)} anion pair(s) under the floor: '
+           f'{len(close) - len(fail)} complementary (filled one at a time), '
+           f'{len(fail)} not')
+    if fail:
+        k, v = min(fail.items(), key=lambda kv: kv[1][0])
+        out += (f'; shortest of those {k[0]}-{k[1]} {v[0]:.3f} A, '
+                f'occupancies sum to {1.0 + v[1]:.2f}, so at least '
+                f'{v[1]:.2f} of cells hold both')
+    return out
 _OVERFULL_RANK = {'G1': 0, 'G5': 1, 'G2': 2}
 
 
@@ -4976,6 +5000,8 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
     _hard = [None]      # ... of those not between mobile ions (mobile_pair)
     _soft = [None]      # ... of those that are
     _POSITION_OVERFULL.pop(str(cif_path), None)   # v2.0.49: never stale
+    _close = {}         # #94: anion pairs under the floor, see _ANION_CLOSE
+    _ANION_CLOSE[str(cif_path)] = _close
     _dnote = {}         # v2.0.49 (#50): (label, label) -> dopant note
 
     def _scan(st, anion_set, rmax, esd=None, sv=None, tot=None,
@@ -5086,6 +5112,13 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                 _sig = (2.0 * psig0 if labs[idx] == s.label
                         else _math.hypot(psig0, float(psigs[idx])))
                 _allow = max(ALTERNATIVE_OCC_SUM_MAX - 1.0, OCC_ESD_K * _sig)
+                if el_is_anion and dist < _floor and dist > dedup_tol:
+                    _fk = tuple(sorted((s.label, labs[idx])))
+                    _forced = max(0.0, pocc0 + float(poccs[idx]) - 1.0)
+                    _pass = ((pocc0 + float(poccs[idx]) - 1.0)
+                             <= _allow + 1e-9)
+                    if _fk not in _close or dist < _close[_fk][0]:
+                        _close[_fk] = [dist, _forced, _pass]
                 if (dist < _floor
                         and (pocc0 + poccs[idx] - 1.0) <= _allow + 1e-9):
                     continue                      # never both filled

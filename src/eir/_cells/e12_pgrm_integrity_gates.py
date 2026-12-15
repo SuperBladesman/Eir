@@ -576,8 +576,10 @@ def classify_site(row, struct):
         return (_pc, 'position_overfilled', str(_pov))
     aa = _pgrm_f(struct.get('anion_anion_min'))
     if aa == aa and aa < _PGRM_ANION_FLOOR:
+        _acp = struct.get('anion_close_pairs')                       # #94
         return ('G2', 'anion_packing_impossible',
-                f'shortest anion-anion {aa:.3f} A, floor {_PGRM_ANION_FLOOR} A')
+                f'shortest anion-anion {aa:.3f} A, floor {_PGRM_ANION_FLOOR} A'
+                + (f'; {_acp}' if _pgrm_has_value(_acp) else ''))
     # v2.0.46: the floor depends on the pair (MONOVALENT_PAIR_MIN), so the
     # scan's verdict is read, with the contact that decided it. Results from
     # before 2.0.46 carry no contact and are judged as they were.
