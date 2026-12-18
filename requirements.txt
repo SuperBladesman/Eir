@@ -1,5 +1,5 @@
 # Eir 2.0.45. Tested with Python 3.11, 3.13 and 3.14, and with pandas 2.3 and 3.x.
-gemmi>=0.6.5        # CIF parsing and symmetry expansion
+gemmi>=0.7.5        # CIF parsing and symmetry expansion; 0.6.x cannot set the space group (#96)
 PyCifRW>=4.4        # imports as CifFile
 numpy>=1.26
 pandas>=2.0

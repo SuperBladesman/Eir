@@ -6,6 +6,8 @@ Every surviving version of Eir, newest first, with UK dates. Each released versi
 
 ### Unreleased
 
+**gemmi 0.7.5 or later is required (#96).** Where a CIF gives its space group only by number, Eir sets it on gemmi's structure, and gemmi 0.6.x has no setter for that: with 0.6.7 the package would not import. `pyproject.toml` and `requirements.txt` asked for 0.6.5 or later; both now ask for 0.7.5, the oldest version tested. No results change.
+
 **Close anion pairs are reported (#94).** A new `anion_close_pairs` column says how many anion pairs lie under the packing floor, how many the alternatives rule sets aside as complementary, and, for pairs it cannot, the shortest one with the forced co-occupation (occupancy sum minus one). G2's evidence string carries the same text. Reporting only: no verdict, tier or threshold changes.
 
 ### eir-bvs 2.2.0 – 2 December 2026
