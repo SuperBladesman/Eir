@@ -1908,7 +1908,11 @@ def add_coordination_quality(batch_csv_path, cif_directory,
     _paths, _seen_p = [], set()
     for _fn0 in df['filename']:
         if isinstance(_fn0, str):
-            _p0 = os.path.join(cif_directory, _fn0)
+            # #98: as read, as the row loop below looks it up. Joined to
+            # cif_directory, a file the reading stage had copied missed both
+            # caches: its distances were measured again and it had no
+            # uncertainty, so M9 could not be asked of it.
+            _p0 = cif_path_for(cif_directory, _fn0)
             if _p0 not in _seen_p:
                 _seen_p.add(_p0)
                 _paths.append(_p0)

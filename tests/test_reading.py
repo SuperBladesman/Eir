@@ -749,8 +749,11 @@ def test_site_symmetry_orders_are_read_as_multiplicities(tmp_path):
     assert r.structure['structure_pgrm_code'] != 'P2'
     assert r.tier == ref.tier
     assert 'site-symmetry orders' in notes(r)
-    assert (r.structure['gii_recommended_value']
-            == ref.structure['gii_recommended_value'])
+    # everything but the file's name and how it was read is the same
+    for column in ref.structure.index:
+        if column not in ('filename', 'cif_read_from', 'cif_reading_notes'):
+            a, b = r.structure[column], ref.structure[column]
+            assert a == b or (a != a and b != b), (column, a, b)
 
 
 def test_correct_multiplicities_are_left_alone(tmp_path):
@@ -802,3 +805,12 @@ def test_a_shared_position_counts_once(tmp_path):
     p = tmp_path / 'p2m.cif'
     p.write_text(text)
     assert not eir.engine.read_cif_structures(p)[0]['changed']
+
+
+def test_a_file_the_reading_stage_copies_keeps_its_uncertainty(tmp_path):
+    # any repair will do: here a bond list holding only placeholders. The
+    # uncertainty was looked up under the file's own path, not its copy's
+    r = run(tmp_path, sno2() + BONDS + 'Sn1 O1 ? ?\n')
+    ref = run(tmp_path, sno2(), name='ref.cif')
+    assert notes(r) and not notes(ref)
+    assert r.structure['gii_sigma'] == ref.structure['gii_sigma'] > 0
