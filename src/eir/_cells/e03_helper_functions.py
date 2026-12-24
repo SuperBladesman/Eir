@@ -93,6 +93,20 @@ import gemmi
 # its images. Both halves are needed, which is why site_centre() exists.
 
 
+def merged_images(fract, ops, orth, tol):
+    """The images of a position under ops, wrapped into the cell, with any
+    closer than tol (A) to one already kept merged into it. orth: the cell's
+    orthogonalisation matrix. The reading stage and the P2 gate count with
+    this one function, so they cannot disagree (#98)."""
+    kept = []
+    for op in ops:
+        g = np.array(wrap_into_cell(op.apply_to_xyz(list(fract))))
+        if not any(np.linalg.norm(orth @ ((g - k) - np.round(g - k))) <= tol
+                   for k in kept):
+            kept.append(g)
+    return kept
+
+
 def wrap_into_cell(frac):
     """Fractional coordinates translated into [0, 1).
 
@@ -773,6 +787,102 @@ def _unique_labels(lines):
     return [l for i, l in enumerate(out) if i not in drop], notes
 
 
+# #98: A MULTIPLICITY COLUMN THAT HOLDS SITE-SYMMETRY ORDERS
+#
+# _atom_site_symmetry_multiplicity is the number of atoms a site makes in the
+# cell. SHELXL-97 wrote the order of the site symmetry there instead, which is
+# the number of operations in the cell divided by the multiplicity: 1 for a
+# general position, not 4 or 8. The IUCr's checkCIF documents the confusion
+# (PLAT700). Eir took the number literally, so every such file with an atom
+# off the rare position where the two agree was EXPUNGE (P2), and bond
+# valence weights read from the column were wrong with it.
+#
+# The step reads the column, not the program's name. It converts only where
+# order x images = operations holds at EVERY site, and the column cannot be
+# multiplicities. One site in disagreement and nothing is touched, so P2 still
+# sees a file that contradicts itself.
+#
+# ORDER_POSITIONS_MIN: CHOSEN, two. A column of correct multiplicities passes
+# the product test only where every site has multiplicity sqrt(operations),
+# and one collapsed or doubled site can then satisfy it by accident (P 2/m, 4
+# operations, every atom on a mirror but one: 4 stated, 1 made). Two distinct
+# positions would both have to fail in that exact ratio. With only one, the
+# file's formula decides: the atoms the coordinates make must be in its
+# proportions.
+ORDER_POSITIONS_MIN = 2
+ORDER_FORMULA_TOL = 0.02      # CHOSEN: relative, on each element's share
+
+
+def _orders_as_multiplicities(lines):
+    """(lines, notes): the multiplicity column rewritten as multiplicities
+    where it holds site-symmetry orders throughout (#98)."""
+    tag = '_atom_site_symmetry_multiplicity'
+    roles = _cif_line_roles(lines)
+    site = _atom_site_span(lines, roles)
+    if site is None or not site[3] or tag not in site[2]:
+        return lines, []
+    a, b, tags, toks = site
+    w = len(tags)
+    if len(toks) % w:
+        return lines, []
+    rows = [toks[k:k + w] for k in range(0, len(toks), w)]
+    mi = tags.index(tag)
+    try:
+        block = gemmi.cif.read_string('\n'.join(lines)).sole_block()
+        st = gemmi.make_small_structure_from_block(block)
+        if st.symops:
+            ops = list(gemmi.GroupOps([gemmi.Op(o) for o in st.symops]))
+        elif st.spacegroup is not None:
+            ops = list(st.spacegroup.operations())
+        else:
+            return lines, []
+        orth = np.array(st.cell.orth.mat.tolist())
+        fract = [[float(re.sub(r'\(\d+\)$', '', r[tags.index('_atom_site_fract_' + c)]))
+                  for c in 'xyz'] for r in rows]
+    except Exception:
+        return lines, []              # the engine's readers decide
+    n_ops, made, distinct = len(ops), {}, []
+    for k, (r, f) in enumerate(zip(rows, fract)):
+        if r[mi] in _CIF_PLACEHOLDERS:
+            continue
+        if not r[mi].isdigit():
+            return lines, []
+        stated = int(r[mi])
+        images = merged_images(f, ops, orth, COLOCATED_IMAGE_TOL)
+        if stated * len(images) != n_ops:
+            return lines, []
+        made[k] = len(images)
+        if stated != len(images) and not any(
+                np.linalg.norm(orth @ ((images[0] - g) - np.round(images[0] - g)))
+                <= COLOCATED_IMAGE_TOL for orbit in distinct for g in orbit):
+            distinct.append(images)
+    if not distinct:
+        return lines, []              # orders and multiplicities are the same
+    if len(distinct) < ORDER_POSITIONS_MIN:
+        formula = parse_chemical_formula(
+            _cif_item('\n'.join(lines), '_chemical_formula_sum') or '')
+        cell = {}
+        for s, k in zip(st.sites, range(len(rows))):
+            if k in made:
+                cell[s.element.name] = (cell.get(s.element.name, 0.0)
+                                        + s.occ * made[k])
+        both = [e for e in cell if formula.get(e)]
+        if len(both) < 2 or len(st.sites) != len(rows):
+            return lines, []
+        t1, t2 = sum(cell[e] for e in both), sum(formula[e] for e in both)
+        if t1 <= 0 or any(abs(cell[e] / t1 - formula[e] / t2)
+                          > ORDER_FORMULA_TOL * formula[e] / t2 for e in both):
+            return lines, []
+    for k, n in made.items():
+        rows[k][mi] = str(n)
+    body = ['loop_'] + [lines[k] for k in range(a + 1, b)
+                        if roles[k] == 'loop_tag'] + [' '.join(r) for r in rows]
+    return lines[:a] + body + lines[b:], [
+        f'the multiplicity column held site-symmetry orders, not '
+        f'multiplicities ({len(made)} site{"s" if len(made) != 1 else ""}): '
+        f'converted']
+
+
 _SYMOP_TAGS = ('_symmetry_equiv_pos_as_xyz', '_space_group_symop_operation_xyz')
 _SG_ITEM_TAGS = ('_symmetry_space_group_name_h-m', '_space_group_name_h-m_alt',
                  '_symmetry_space_group_name_hall', '_space_group_name_hall',
@@ -1058,6 +1168,9 @@ def read_cif_structures(path):
                 lines, n = step(lines)
                 notes += n
             lines, n, error = _tabulated_setting(lines)
+            notes += n
+        if error is None:
+            lines, n = _orders_as_multiplicities(lines)
             notes += n
         if error is None:
             body, n = normalise_atom_types('\n'.join(lines))
