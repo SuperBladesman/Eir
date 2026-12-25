@@ -790,12 +790,14 @@ def _unique_labels(lines):
 # #98: A MULTIPLICITY COLUMN THAT HOLDS SITE-SYMMETRY ORDERS
 #
 # _atom_site_symmetry_multiplicity is the number of atoms a site makes in the
-# cell. SHELXL-97 wrote the order of the site symmetry there instead, which is
-# the number of operations in the cell divided by the multiplicity: 1 for a
-# general position, not 4 or 8. The IUCr's checkCIF documents the confusion
-# (PLAT700). Eir took the number literally, so every such file with an atom
-# off the rare position where the two agree was EXPUNGE (P2), and bond
-# valence weights read from the column were wrong with it.
+# cell. SHELXL and OLEX2 wrote the order of the site symmetry there instead,
+# which is the number of operations in the cell divided by the multiplicity: 1
+# for a general position, not 4 or 8. The IUCr has superseded the name because
+# programs disagreed about it (checkCIF's PLAT700). Eir took the number
+# literally, so every such file with an atom off the rare position where the
+# two agree was EXPUNGE (P2), and weights read from the column were wrong with
+# it. Of 581 COD entries with the column, 85 hold orders; of 10,944 ICSD
+# entries, none does.
 #
 # The step reads the column, not the program's name. It converts only where
 # order x images = operations holds at EVERY site, and the column cannot be

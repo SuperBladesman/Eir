@@ -743,7 +743,7 @@ def perovskite(**column):
 
 
 def test_site_symmetry_orders_are_read_as_multiplicities(tmp_path):
-    # as SHELXL-97 writes them; EXPUNGE (P2) before
+    # as SHELXL and OLEX2 wrote them; EXPUNGE (P2) before
     r = run(tmp_path, perovskite(Sr1=48, Ti1=48, O1=16))
     ref = run(tmp_path, perovskite(Sr1=1, Ti1=1, O1=3), name='ref.cif')
     assert r.structure['structure_pgrm_code'] != 'P2'

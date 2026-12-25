@@ -2164,7 +2164,7 @@ def VALIDATE_PARSING(verbose=True):
 
     # ---- site-symmetry orders in the multiplicity column (#98) -----------
     def _t54():
-        # cubic perovskite SrTiO3, P m -3 m, 48 operations. SHELXL-97 writes
+        # cubic perovskite SrTiO3, P m -3 m, 48 operations. SHELXL writes
         # the site-symmetry orders 48, 48 and 16 where 1, 1 and 3 belong
         def _pv(sr, ti, o):
             t = _parsing_cif('sto54', 3.905, 'P m -3 m',
