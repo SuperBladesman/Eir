@@ -93,6 +93,20 @@ import gemmi
 # its images. Both halves are needed, which is why site_centre() exists.
 
 
+def merged_images(fract, ops, orth, tol):
+    """The images of a position under ops, wrapped into the cell, with any
+    closer than tol (A) to one already kept merged into it. orth: the cell's
+    orthogonalisation matrix. The reading stage and the P2 gate count with
+    this one function, so they cannot disagree (#98)."""
+    kept = []
+    for op in ops:
+        g = np.array(wrap_into_cell(op.apply_to_xyz(list(fract))))
+        if not any(np.linalg.norm(orth @ ((g - k) - np.round(g - k))) <= tol
+                   for k in kept):
+            kept.append(g)
+    return kept
+
+
 def wrap_into_cell(frac):
     """Fractional coordinates translated into [0, 1).
 
@@ -773,6 +787,152 @@ def _unique_labels(lines):
     return [l for i, l in enumerate(out) if i not in drop], notes
 
 
+# #108: AN ATOM WITH NO POSITION IS NOT AN ATOM AT ONE
+#
+# A structure report can name an atom it did not place, most often the
+# hydrogen of a mineral or a hydrate. The core CIF dictionary has a flag for
+# it: _atom_site_calc_flag 'dum', "dummy site with meaningless coordinates",
+# and COD files use it with -1, -1, -1 and an occupancy that carries the
+# count (H 12.0). Eir took the coordinates literally: 1,1,1 is the origin, so
+# the file contradicted its multiplicity (P2), or put three cations in one
+# place (COD 2002679, G5). Of 3,736 COD entries to hand, 15 hold such atoms.
+#
+# Hydrogen is left out and the notes say so, which is what a file that never
+# mentions its hydrogens gives. Any other atom missing leaves a structure
+# with a hole in it. It is not read, and eir.api, which knows the first words
+# of the error, reports it as NOT_ASSESSED: nothing in the file is wrong.
+def _dummy_atoms(lines):
+    """(lines, notes, error): atoms the file flags as having no position."""
+    roles = _cif_line_roles(lines)
+    site = _atom_site_span(lines, roles)
+    if site is None or not site[3] or '_atom_site_calc_flag' not in site[2]:
+        return lines, [], None
+    a, b, tags, toks = site
+    w = len(tags)
+    if len(toks) % w:
+        return lines, [], None
+    rows = [toks[k:k + w] for k in range(0, len(toks), w)]
+    fi, li = tags.index('_atom_site_calc_flag'), tags.index('_atom_site_label')
+    ti = (tags.index('_atom_site_type_symbol')
+          if '_atom_site_type_symbol' in tags else li)
+    dummy = [r for r in rows if r[fi].strip('\'"').lower() == 'dum']
+    if not dummy or len(dummy) == len(rows):
+        return lines, [], None
+    hydrogen = [r for r in dummy
+                if re.match(r'[HD](?![a-z])', r[ti].strip('\'"'))]
+    other = [r[li] for r in dummy if r not in hydrogen]
+    if other:
+        return lines, [], (
+            f'Not assessed: the file gives no position for {", ".join(other)} '
+            f"(_atom_site_calc_flag 'dum'), so the structure is incomplete")
+    body = ['loop_'] + [lines[k] for k in range(a + 1, b)
+                        if roles[k] == 'loop_tag'] + [
+        ' '.join(r) for r in rows if r not in dummy]
+    names = ', '.join(r[li] for r in hydrogen)
+    return lines[:a] + body + lines[b:], [
+        f"left out {names}: the file gives no position for "
+        f"{'it' if len(hydrogen) == 1 else 'them'} (_atom_site_calc_flag "
+        f"'dum')"], None
+
+
+# #98: A MULTIPLICITY COLUMN THAT HOLDS SITE-SYMMETRY ORDERS
+#
+# _atom_site_symmetry_multiplicity is the number of atoms a site makes in the
+# cell. SHELXL and OLEX2 wrote the order of the site symmetry there instead,
+# which is the number of operations in the cell divided by the multiplicity: 1
+# for a general position, not 4 or 8. The IUCr has superseded the name because
+# programs disagreed about it (checkCIF's PLAT700). Eir took the number
+# literally, so every such file with an atom off the rare position where the
+# two agree was EXPUNGE (P2), and weights read from the column were wrong with
+# it. Of 581 COD entries with the column, 85 hold orders; of 10,944 ICSD
+# entries, none does.
+#
+# The step reads the column, not the program's name. It converts only where
+# order x images = operations holds at EVERY site, and the column cannot be
+# multiplicities. One site in disagreement and nothing is touched, so P2 still
+# sees a file that contradicts itself.
+#
+# ORDER_POSITIONS_MIN: CHOSEN, two. A column of correct multiplicities passes
+# the product test only where every site has multiplicity sqrt(operations),
+# and one collapsed or doubled site can then satisfy it by accident (P 2/m, 4
+# operations, every atom on a mirror but one: 4 stated, 1 made). Two distinct
+# positions would both have to fail in that exact ratio. With only one, the
+# file's formula decides: the atoms the coordinates make must be in its
+# proportions.
+ORDER_POSITIONS_MIN = 2
+ORDER_FORMULA_TOL = 0.02      # CHOSEN: relative, on each element's share
+
+
+def _orders_as_multiplicities(lines):
+    """(lines, notes): the multiplicity column rewritten as multiplicities
+    where it holds site-symmetry orders throughout (#98)."""
+    tag = '_atom_site_symmetry_multiplicity'
+    roles = _cif_line_roles(lines)
+    site = _atom_site_span(lines, roles)
+    if site is None or not site[3] or tag not in site[2]:
+        return lines, []
+    a, b, tags, toks = site
+    w = len(tags)
+    if len(toks) % w:
+        return lines, []
+    rows = [toks[k:k + w] for k in range(0, len(toks), w)]
+    mi = tags.index(tag)
+    try:
+        block = gemmi.cif.read_string('\n'.join(lines)).sole_block()
+        st = gemmi.make_small_structure_from_block(block)
+        if st.symops:
+            ops = list(gemmi.GroupOps([gemmi.Op(o) for o in st.symops]))
+        elif st.spacegroup is not None:
+            ops = list(st.spacegroup.operations())
+        else:
+            return lines, []
+        orth = np.array(st.cell.orth.mat.tolist())
+        fract = [[float(re.sub(r'\(\d+\)$', '', r[tags.index('_atom_site_fract_' + c)]))
+                  for c in 'xyz'] for r in rows]
+    except Exception:
+        return lines, []              # the engine's readers decide
+    n_ops, made, distinct = len(ops), {}, []
+    for k, (r, f) in enumerate(zip(rows, fract)):
+        if r[mi] in _CIF_PLACEHOLDERS:
+            continue
+        if not r[mi].isdigit():
+            return lines, []
+        stated = int(r[mi])
+        images = merged_images(f, ops, orth, COLOCATED_IMAGE_TOL)
+        if stated * len(images) != n_ops:
+            return lines, []
+        made[k] = len(images)
+        if stated != len(images) and not any(
+                np.linalg.norm(orth @ ((images[0] - g) - np.round(images[0] - g)))
+                <= COLOCATED_IMAGE_TOL for orbit in distinct for g in orbit):
+            distinct.append(images)
+    if not distinct:
+        return lines, []              # orders and multiplicities are the same
+    if len(distinct) < ORDER_POSITIONS_MIN:
+        formula = parse_chemical_formula(
+            _cif_item('\n'.join(lines), '_chemical_formula_sum') or '')
+        cell = {}
+        for s, k in zip(st.sites, range(len(rows))):
+            if k in made:
+                cell[s.element.name] = (cell.get(s.element.name, 0.0)
+                                        + s.occ * made[k])
+        both = [e for e in cell if formula.get(e)]
+        if len(both) < 2 or len(st.sites) != len(rows):
+            return lines, []
+        t1, t2 = sum(cell[e] for e in both), sum(formula[e] for e in both)
+        if t1 <= 0 or any(abs(cell[e] / t1 - formula[e] / t2)
+                          > ORDER_FORMULA_TOL * formula[e] / t2 for e in both):
+            return lines, []
+    for k, n in made.items():
+        rows[k][mi] = str(n)
+    body = ['loop_'] + [lines[k] for k in range(a + 1, b)
+                        if roles[k] == 'loop_tag'] + [' '.join(r) for r in rows]
+    return lines[:a] + body + lines[b:], [
+        f'the multiplicity column held site-symmetry orders, not '
+        f'multiplicities ({len(made)} site{"s" if len(made) != 1 else ""}): '
+        f'converted']
+
+
 _SYMOP_TAGS = ('_symmetry_equiv_pos_as_xyz', '_space_group_symop_operation_xyz')
 _SG_ITEM_TAGS = ('_symmetry_space_group_name_h-m', '_space_group_name_h-m_alt',
                  '_symmetry_space_group_name_hall', '_space_group_name_hall',
@@ -1054,10 +1214,16 @@ def read_cif_structures(path):
             lines, n, error = _repeated_items(lines)
             notes += n
         if error is None:
+            lines, n, error = _dummy_atoms(lines)
+            notes += n
+        if error is None:
             for step in (_quote_multiword_values, _set_aside_geometry, _unique_labels):
                 lines, n = step(lines)
                 notes += n
             lines, n, error = _tabulated_setting(lines)
+            notes += n
+        if error is None:
+            lines, n = _orders_as_multiplicities(lines)
             notes += n
         if error is None:
             body, n = normalise_atom_types('\n'.join(lines))
@@ -4034,11 +4200,70 @@ def monovalent(el, v):
         return False
 
 
+# #106: ONE LIMIT CANNOT BOTH CONDEMN AND CLEAR.
+#
+# Between 2.20 and 2.40 A real contacts and faults overlap. Of 1,967 random
+# carbon-free COD entries, 22 were EXPUNGE for a cation pair in that range.
+# Read one by one, 21 were expunged wrongly: 15 B-B, B-Li and Be-Be pairs
+# among them, metal pairs in a lithium titanium nitride (Ti-Ti
+# 2.380), a nitridochromate (Cr-Cr 2.257) and a telluride (Fe-Fe 2.295),
+# an S-N bond and two disordered models. The one fault is a sulfate with S-S at 2.353
+# (6000107). In the ICSD the metal-metal bonds of Re2 and Ru2 sulfates and
+# phosphates sit there too, at 2.21 to 2.31 A.
+#
+# So the limit that condemns (G5) is CATION_CATION_HARD, which keeps every
+# shifted perovskite the 2.40 was set for (1.91 to 2.16 A, above), and from
+# there to CATION_CATION_MIN the entry is FLAG (M16) and says which pair.
+# CATION_CATION_HARD is CHOSEN: 2.20 leaves 0.04 A above the longest of them.
+#
+# 2.3 A is one thing between two chromiums and another between two bariums.
+# The band is therefore for pairs that could be bonded, at CATION_PAIR_RATIO
+# of the sum of the covalent radii (as in COVALENT_MIN) or more, or where one
+# position is at least a tenth empty and its place an average
+# (PART_FILLED_MAX). The metal bonds above sit at 0.72 to 0.87, Ba-Ba at
+# 2.25 A at 0.52. CHOSEN.
+#
+# Boron and beryllium need limits of their own, because their polyhedra are
+# small. Two BO3 triangles or BO4 tetrahedra sharing a corner hold their
+# boron atoms 2.28 to 2.5 A apart (1.37 to 1.48 A bonds, B-O-B 108 to 130
+# degrees), so 2.40 A cut through ordinary borates: the shortest such pair in
+# the COD sample is 2.279 A (1511539) and 13 lie below 2.40. Two of them that
+# do share a corner (_corner, in the scan) are clear from LIGHT_PAIR_MIN up.
+# Two that share none have no reason to be that close, and stay in the band.
+# Tetrahedra that share an edge bring them to 2.07 to 2.10 A: 2.072(8) in
+# Dy4B6O15, 2.080(5) in KZnB3O6 and 2.088(2) in HP-NiB2O4 (Wu et al., Acta
+# Cryst. E66 (2010) i45). For a pair of Li, Be or B, G5 therefore condemns
+# below LIGHT_PAIR_HARD. Both limits are CHOSEN from those distances. A boron
+# nitride whose atoms the file puts wrongly, B-B 2.090 A (COD 1511242), falls
+# among the edge-sharers and is flagged, not expunged. Two monovalent cations
+# keep MONOVALENT_PAIR_MIN.
+CATION_CATION_HARD = 2.20     # A, chosen; G5 below it, M16 up to 2.40
+CATION_PAIR_RATIO = 0.70      # chosen
+LIGHT_PAIR_MIN = 2.25         # A, chosen; two B or Be sharing a corner
+LIGHT_PAIR_HARD = 2.05        # A, chosen; G5 below it
+LIGHT_CATIONS = frozenset({'Li', 'Be', 'B'})
+CORNER_PAIR = frozenset({'Be', 'B'})
+
+
 def cation_floor(el1, v1, el2, v2):
-    """The packing floor for one pair of cations; see MONOVALENT_PAIR_MIN.
-    v1 and v2 are the stated charges, or None."""
+    """The distance under which a pair of cations needs explaining; see
+    MONOVALENT_PAIR_MIN. v1 and v2 are the stated charges, or None."""
     return (MONOVALENT_PAIR_MIN if monovalent(el1, v1) and monovalent(el2, v2)
             else CATION_CATION_MIN)
+
+
+def cation_hard_floor(el1, v1, el2, v2, d, filled=1.0):
+    """The distance under which G5 condemns the pair (#106). d is how far
+    apart they are, filled the occupancy of the emptier position."""
+    if monovalent(el1, v1) and monovalent(el2, v2):
+        return MONOVALENT_PAIR_MIN
+    if el1 in LIGHT_CATIONS and el2 in LIGHT_CATIONS:
+        return LIGHT_PAIR_HARD
+    if (filled <= PART_FILLED_MAX + 1e-9
+            or d >= CATION_PAIR_RATIO * (gemmi.Element(el1).covalent_r
+                                         + gemmi.Element(el2).covalent_r)):
+        return CATION_CATION_HARD
+    return CATION_CATION_MIN
 
 
 # v2.0.46: MOBILE IONS ON PARTLY FILLED POSITIONS.
@@ -4135,6 +4360,25 @@ ALTERNATIVE_OCC_SUM_MAX = 1.02
 # uncertainty. Nothing in the spinels or fluorites changes.
 OCC_ESD_K = 3.0
 
+# #102: AN OVER-FILL UNDER 5% IS A SLIP IN THE OCCUPANCIES, NOT A CLASH.
+#
+# Past the allowance above, some of a close pair must be filled together, so
+# the gates condemn the model however small the excess. On random COD entries
+# that expunged La2CuO4-type oxides whose interstitial O at 0.02 or 0.03 sits
+# beside a full O (4101922, 4101920), a spinel whose Li and Mn on one
+# position sum to 1.024 (4514524) and a mica whose interlayer cations sum to
+# 1.039 (9005732). The atoms are where they belong; the numbers beside them
+# are a few per cent out, as occupancies taken from a chemical analysis, or
+# refined with a neighbour held at one, often are. EXPUNGE says the atoms
+# cannot be where the file puts them, which such a file does not show.
+#
+# So an over-fill of less than OVERFILL_SLIP_MAX - 1 is FLAG (M11), and said.
+# It is never passed: the model still needs its occupancies put right.
+# CHOSEN: 5%. Of the expulsions read one by one in the 2,000-entry sample, the
+# five with a total above 1.02 and under 1.05 that could be decided were all
+# wrong; the first sound ones sit at 1.05.
+OVERFILL_SLIP_MAX = 1.05
+
 
 # v2.0.46: AND THE OCCUPANCY OF THE POSITION, NOT OF THE LABEL.
 #
@@ -4152,7 +4396,11 @@ POSITION_TOL = 0.02           # A, two labels this close are one position
 
 def _position_occupancies(st, esd=None):
     """{label: (occupancy of its position, uncertainty)}, summed over every
-    label refined at the same coordinates or a symmetry image of them."""
+    label refined at the same coordinates or a symmetry image of them. A
+    hydrogen written at the position of an oxygen, a nitrogen or a halogen is
+    not counted there (#102): it says the atom is a water, a hydroxyl or an
+    ammonia, and fills nothing. On a cation's position it is a proton in the
+    cation's place, and counts."""
     import math as _m
     esd = esd or {}
     sites = list(st.sites)
@@ -4173,6 +4421,10 @@ def _position_occupancies(st, esd=None):
     for i, a in enumerate(sites):
         tot = var = 0.0
         for j, b in enumerate(sites):
+            if (i != j and b.element.name in CATION_FLOOR_EXCLUDED_ELEMENTS
+                    and (a.element.name in ALWAYS_ANION
+                         or a.element.name == 'N')):
+                continue
             if i == j or _same(a, b):
                 o = getattr(b, 'occ', None)
                 tot += 1.0 if o is None else float(o)
@@ -4210,6 +4462,13 @@ _POSITION_OVERFULL = {}      # str(cif path) -> overfull_positions(), read by CE
 # model can fill them one at a time or not: str(cif path) ->
 # {(label, label): [distance, forced co-occupation, passes the alternatives rule]}
 _ANION_CLOSE = {}
+# #102: str(cif path) -> [(distance, label, label, occupancy sum)], the close
+# pairs over-filled by less than OVERFILL_SLIP_MAX allows a gate to condemn
+_OCCUPANCY_SLIPS = {}
+# #102: str(cif path) -> {cation label: [shortest contact to an anion the
+# model must sometimes fill with it, or None; shortest contact of all; the
+# anion at that one; the two positions' occupancies]}. G6 judges the first.
+_SHORTEST_COEXISTING = {}
 
 
 def anion_close_summary(close, aa=None):
@@ -4237,7 +4496,8 @@ def overfull_positions(st, esd=None, anion_set=()):
     """[{'labels', 'total', 'sigma', 'limit', 'code'}] for each position whose
     labels' occupancies sum to more than one beyond the alternatives rule's
     allowance, the most serious gate first (G1, G5, G2), then the largest
-    excess. Positions are found as _position_occupancies finds them; labels
+    excess; 'slip' marks an over-fill under OVERFILL_SLIP_MAX, listed last
+    and never a gate (#102). Positions are found as _position_occupancies finds them; labels
     refined to zero occupancy hold no atom and are left out."""
     import math as _m
     esd = esd or {}
@@ -4249,6 +4509,27 @@ def overfull_positions(st, esd=None, anion_set=()):
             continue
         tot = sum(1.0 if getattr(s, 'occ', None) is None else float(s.occ)
                   for s in g)
+        # #102: a hydrogen written at a heavier atom's position is how some
+        # files say that atom is a water or a hydroxyl, or that the hydrogen
+        # was not found (COD 9015750, 1011124). It condemns nothing; where
+        # it alone over-fills the position the entry is FLAG
+        _heavy = [s for s in g
+                  if s.element.name not in CATION_FLOOR_EXCLUDED_ELEMENTS]
+        if _heavy and len(_heavy) < len(g):
+            _th = sum(1.0 if getattr(s, 'occ', None) is None else float(s.occ)
+                      for s in _heavy)
+            if (_th <= ALTERNATIVE_OCC_SUM_MAX + 1e-9
+                    and tot > ALTERNATIVE_OCC_SUM_MAX + 1e-9):
+                out.append({'labels': [s.label for s in g], 'code': None,
+                            'total': round(tot, 4), 'sigma': 0.0,
+                            'limit': ALTERNATIVE_OCC_SUM_MAX, 'slip': True,
+                            'h_at': (' and '.join(s.label for s in g
+                                                  if s not in _heavy),
+                                     ' and '.join(s.label for s in _heavy))})
+                continue
+            g, tot = _heavy, _th
+            if len(g) < 2:
+                continue
         sig = _m.sqrt(sum(esd.get(s.label, 0.0) ** 2 for s in g))
         allow = max(ALTERNATIVE_OCC_SUM_MAX - 1.0, OCC_ESD_K * sig)
         if tot - 1.0 <= allow + 1e-9:
@@ -4257,8 +4538,9 @@ def overfull_positions(st, esd=None, anion_set=()):
         code = 'G1' if any(an) and not all(an) else 'G2' if all(an) else 'G5'
         out.append({'labels': [s.label for s in g], 'total': round(tot, 4),
                     'sigma': round(sig, 4), 'limit': round(1.0 + allow, 4),
-                    'code': code})
-    out.sort(key=lambda r: (_OVERFULL_RANK[r['code']],
+                    'code': code,
+                    'slip': tot < OVERFILL_SLIP_MAX - 1e-9})          # #102
+    out.sort(key=lambda r: (r['slip'], _OVERFULL_RANK.get(r['code'], 9),
                             -(r['total'] - r['limit'])))
     return out
 
@@ -4672,6 +4954,106 @@ def polyanion_edge(centre, ligand, b1, b2, edge):
     return ang >= lim[1]
 
 
+# #106: NOR IS THE EDGE OF ANY OTHER SMALL POLYHEDRON.
+#
+# POLYANION_PAIRS lists twelve centre-ligand pairs. The same is true of every
+# small cation: the F-F edges of AsF6(-) are 2.2 to 2.35 A, the O-O edge two
+# AlO5 bipyramids share in andalusite is 2.25 A, and high-pressure GeO2 has
+# edges of 2.18 and 2.20 A. ANION_ANION_MIN called each of them a clash. What
+# tells a real edge from a fault is the angle at the cation, not the
+# distance: 74 degrees in andalusite, where two aluminiums share the edge,
+# against 65 to 75 in perovskites with a shifted oxygen, where nothing does.
+#
+# So a pair of O or F below the floor is judged by its angle at a small cation
+# bonded to both, for that cation's coordination number: seen in sound
+# structures, and the entry is FLAG (M16); outside anything measured, and G2
+# stands. Pauling's third rule gives two sets of limits: where two such
+# cations share the edge their repulsion draws it in, and where only one has
+# it nothing does.
+#
+# The angle can show that an edge is possible. It cannot show that the atoms
+# are right: rutile with its oxygen 0.025 out along the diagonal still has an
+# edge of 2.21 A at 73 degrees, and TbCrO3 with a shifted oxygen has a GII of
+# 0.005. So no angle ever sets an edge aside, and nothing released here is
+# accepted.
+#
+# MEASURED on 1,056 structures Eir accepts or notes only a caveat on (COD and
+# ICSD; 11,932 edges under 2.75 A at full cations with a mean bond of 2.15 A
+# or less): the 0.5th percentile of the angle where one cation has the edge,
+# and the smallest where two share it, since the shortest sound edges are all
+# shared. That choice of percentiles is CHOSEN.
+#
+#     CN            3      4      5      6      7, 8
+#     one cation    77     93.4   74     73     71
+#       n edges     352    7046   860    1730   69
+#     shared        -      67.5   59     66.5   65.3
+#       n edges     7      107    108    1359   291
+#
+# Seven shared edges at CN 3 are too few to measure, so both use 77. Most of
+# the shifted perovskites stay G2; above 73 degrees they are FLAG. ZrF8 edges
+# near 65 degrees (COD 4030867) stay G2 too, though they are real:
+# pyrochlores with a misplaced oxygen put zirconium's at 60 to 64, too close
+# to tell apart.
+#
+# One hydrogen holds two fluorines closer than any metal does: F...F in
+# HF2(-) is 2.24 to 2.29 A (Morozova et al., Mendeleev Commun. 30 (2020) 305;
+# Sr[HF2]2, Z. Anorg. Allg. Chem. 648 (2022)). HF2_BOND_MAX and HF2_EDGE_MIN
+# are CHOSEN to hold that range.
+#
+# An angle says nothing about a cell that is too small: MgO at a = 3.0 A keeps
+# its 90 degrees with its oxygens 2.12 A apart. So a cation holds an edge only
+# if its mean bond is at least POLYHEDRON_MEAN_MIN of the sum of the covalent
+# radii (as in COVALENT_MIN). CHOSEN: of the 2,939 cations measured above, 1%
+# sit below 0.79 to 0.82 at CN 4, 5 and 6, and MgO reaches it at a = 3.31 A,
+# where its oxygens are at the floor.
+#
+# An edge under POLYHEDRON_EDGE_HARD is never excused: the shortest sound one
+# seen is 2.18 A, in GeO2. Two centres closer than MONOVALENT_PAIR_MIN are one
+# cation split over two positions, not two that share an edge. CHOSEN.
+#
+# POLYHEDRON_SHELL, the reach of a cation's shell as a multiple of its
+# shortest bond, and POLYHEDRON_CENTRE_OCC, how full a cation must be to hold
+# an edge, are CHOSEN.
+POLYHEDRON_MEAN_MAX = 2.15      # A, mean bond of a "small" cation
+POLYHEDRON_SHELL = 1.30
+POLYHEDRON_CENTRE_OCC = 0.50
+POLYHEDRON_LIGANDS = frozenset({'O', 'F'})
+POLYHEDRON_MEAN_MIN = 0.80
+POLYHEDRON_EDGE_HARD = 2.00     # A
+HF2_BOND_MAX, HF2_EDGE_MIN = 1.35, 2.20     # A
+POLYHEDRON_ANGLE_MIN = {        # CN: (one cation, shared), degrees
+    3: (77.0, 77.0), 4: (93.4, 67.5), 5: (74.0, 59.0), 6: (73.0, 66.5),
+    7: (71.0, 65.3), 8: (71.0, 65.3)}
+
+
+def polyhedron_edge(cn, b1, b2, edge, shared):
+    """Can `edge` be an edge of a small cation's polyhedron, the cation being
+    bonded to its two ends at b1 and b2? cn is its coordination number,
+    shared whether another small cation has the same edge. True says that
+    sound structures have such an edge, not that this one is sound. See
+    POLYHEDRON_ANGLE_MIN (#106)."""
+    lim = POLYHEDRON_ANGLE_MIN.get(int(math.floor(cn + 0.5)))
+    if (lim is None or b1 <= 0.0 or b2 <= 0.0
+            or edge < POLYHEDRON_EDGE_HARD):
+        return False
+    c = (b1 * b1 + b2 * b2 - edge * edge) / (2.0 * b1 * b2)
+    return (math.degrees(math.acos(max(-1.0, min(1.0, c)))) + 1e-6
+            >= lim[1 if shared else 0])
+
+
+# #106: A CLOSE PAIR WHERE ONE POSITION IS OFTEN EMPTY.
+#
+# A refined position is an average. In doped ceria (COD 2300049), a defect
+# pyrochlore or UO(2+x) the anion beside a filled interstitial moves away from
+# it, and the file gives the mean of where it sits with and without it. Such
+# a pair at 2.20 to 2.35 A is FLAG (M11), not a clash, where one position is
+# at least a tenth empty. Below 2.20 A, or with both nearly full, G2 stands.
+# Both numbers are CHOSEN.
+ANION_ANION_PART_FILLED_MIN = 2.20      # A
+PART_FILLED_MAX = 0.90
+_NEAR_CONTACTS = {}     # str(cif path) -> {(label, label): (kind, d, limit, occ, occ)}
+
+
 def polyanion_bond(centre, ligand, d):
     """Is a centre-ligand distance d a bond inside one of the
     POLYANION_PAIRS units?"""
@@ -4938,6 +5320,86 @@ def homopolar_units(st, anion_set, stated=None, cation_valences=None,
     return out
 
 
+# #104: A COVALENT BOND BETWEEN TWO IONS OF LIKE SIGN IS NOT A CLASH.
+#
+# The packing floors are for ions that repel. Two that are bonded to each
+# other were judged on them all the same: the S-S of a dithionate, the P-P
+# of a hypodiphosphate and the B-B of a borane on G5, and the Cl-O bonds of a
+# perchlorate whose file states no charges, so that Eir takes Cl as chloride,
+# on G2. Of 291 random COD expulsions read by hand, 29 were of this kind, and
+# #100 uncovered more.
+#
+# A contact below its floor is read as a bond where
+#   * its length is between COVALENT_MIN and COVALENT_MAX times the sum of
+#     the two covalent radii, and
+#   * the file leaves room for it: one of the two is an element of
+#     COVALENT_MOST that is not stated at its highest valence. S(6+) has no
+#     electron left to bond with, so a sulfate's S beside another is still a
+#     clash, and so are two S(2-) (COVALENT_LEAST); the S(5+) of a dithionate has one, the N(3+) of a nitrite bonds
+#     silver through its lone pair, and where the file states no charge, Eir,
+#     not the file, made the atom a cation. The same goes for Cl, Br or I
+#     beside O or F with no charge stated, which Eir made an anion.
+# So a file whose charges rule the bond out keeps both floors as they were.
+# Metal-metal contacts are never read as bonds. Two atoms bonded to one and
+# the same atom this way are set aside too (the O...O edge of the perchlorate,
+# the N...N of a dinitramide).
+#
+# Such a structure is NOT_ASSESSED (R8, covalent_contact), never passed: no
+# bond valence parameters describe these bonds, or the roles need stating.
+#
+# COVALENT RADII: Cordero et al., Dalton Trans. (2008) 2832, as gemmi carries
+# them (Element.covalent_r).
+# COVALENT_MIN, COVALENT_MAX: CHOSEN. N2, the shortest bond of the kind there
+# is, sits at 0.77 (1.098 A against 1.42), a perchlorate's Cl-O at 0.85, S-S
+# in dithionate and P-P in hypodiphosphate at 1.02. In the 35 COD entries of
+# the sample that the rule releases, the three shortest of each run from 0.86
+# to 1.08. Below the lower limit stay a disordered
+# ammonium's N-N at 1.04 A (0.74) and the S-Os at 1.43 A (0.57) of a file
+# that types its sulfate O as Os; above the upper one, a yttrium sulfate's
+# S-S at 2.35 A (1.12).
+# COVALENT_HALOGEN_MAX: CHOSEN. The longest ordinary bond of the kind, the
+# Cl-O of Cl2O at 1.700 A (Herberich et al., J. Chem. Soc. A (1966) 336),
+# sits at 1.01; an aluminium chloride hydrate whose
+# coordinates put Cl 1.83 A from its water (COD 9016127) sits at 1.09, and
+# stays a clash.
+COVALENT_MIN, COVALENT_MAX = 0.75, 1.10
+COVALENT_HALOGEN_MAX = 1.05
+COVALENT_MOST = {'B': 3, 'C': 4, 'N': 5, 'Si': 4, 'P': 5, 'S': 6, 'As': 5,
+                 'Se': 6, 'Te': 6}
+# The charge at which each has a full octet, and so no electron to pair with an
+# atom like itself: S(2-) beside S(2-) at 2.25 A is a clash, where the file
+# says that is what they are.
+COVALENT_LEAST = {'C': -4, 'N': -3, 'Si': -4, 'P': -3, 'S': -2, 'As': -3,
+                  'Se': -2, 'Te': -2}
+_COVALENT_HALOGENS = frozenset({'Cl', 'Br', 'I'})
+_COVALENT_CONTACTS = {}     # str(cif path) -> {(label, label): distance}
+
+
+def covalent_contact(el1, v1, el2, v2, d):
+    """Is a contact of length d between two species Eir gives the same sign
+    a bond? v1 and v2 are the charges the file or the user states, or None.
+    See COVALENT_MIN (#104)."""
+    def _q(v):
+        try:
+            return float(v) or None
+        except (TypeError, ValueError):
+            return None
+    r = gemmi.Element(el1).covalent_r + gemmi.Element(el2).covalent_r
+    if not COVALENT_MIN * r <= d <= COVALENT_MAX * r:
+        return False
+    if all(q is not None and q <= COVALENT_LEAST.get(e, -99) + 1e-6
+           for e, q in ((el1, _q(v1)), (el2, _q(v2)))):
+        return False
+    for a, qa, b in ((el1, _q(v1), el2), (el2, _q(v2), el1)):
+        if (a in _COVALENT_HALOGENS and b in ('O', 'F') and qa is None
+                and d <= COVALENT_HALOGEN_MAX * r):
+            return True
+        if (a in COVALENT_MOST and b not in ALWAYS_ANION
+                and (qa is None or qa < COVALENT_MOST[a] - 1e-6)):
+            return True
+    return False
+
+
 def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                          cation_valences=None):
     """
@@ -5002,7 +5464,15 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
     _POSITION_OVERFULL.pop(str(cif_path), None)   # v2.0.49: never stale
     _close = {}         # #94: anion pairs under the floor, see _ANION_CLOSE
     _ANION_CLOSE[str(cif_path)] = _close
+    _slips = {}         # #102: see _OCCUPANCY_SLIPS
+    _OCCUPANCY_SLIPS[str(cif_path)] = _slips
+    _covalent = {}      # #104: see _COVALENT_CONTACTS
+    _COVALENT_CONTACTS[str(cif_path)] = _covalent
+    _short = {}         # #102: see _SHORTEST_COEXISTING
+    _SHORTEST_COEXISTING[str(cif_path)] = _short
     _dnote = {}         # v2.0.49 (#50): (label, label) -> dopant note
+    _near = {}          # #106: see _NEAR_CONTACTS
+    _NEAR_CONTACTS[str(cif_path)] = _near
 
     def _scan(st, anion_set, rmax, esd=None, sv=None, tot=None,
               units=None, spc=None):
@@ -5055,6 +5525,70 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
         # v2.0.48: the elements that form homopolar units here (#10)
         _uel = (units or {}).get('elements', {})
         _umask = {e: _np.array([x == e for x in els]) for e in _uel}
+        # #106: the cations that can hold a short anion-anion edge, and each
+        # one's shell: (reach in A, coordination number, mean bond), read once
+        is_holder = _np.array([
+            not a and e not in CATION_FLOOR_EXCLUDED_ELEMENTS
+            for a, e in zip(is_anion, els)]) & (poccs >= POLYHEDRON_CENTRE_OCC)
+        is_h = _np.array([e in CATION_FLOOR_EXCLUDED_ELEMENTS for e in els])
+        _shells = {}
+
+        def _shell(lab):
+            if lab not in _shells:
+                _shells[lab] = None
+                _so = next(x for x in st.sites if x.label == lab)
+                _p = site_centre(st.cell, _so)
+                _dd = _np.linalg.norm(P - _np.array([_p.x, _p.y, _p.z]), axis=1)
+                _ia = _np.where(is_anion & (occs > 0) & (_dd > dedup_tol))[0]
+                if len(_ia):
+                    _r = POLYHEDRON_SHELL * float(_dd[_ia].min())
+                    _ia = _ia[_dd[_ia] <= _r]
+                    # an atom that several operations, or two lines of the
+                    # file, put in one place is one atom
+                    _one = []
+                    for k in _ia:
+                        if not any(labs[k] == labs[q] and float(
+                                _np.linalg.norm(P[k] - P[q]))
+                                < COLOCATED_IMAGE_TOL for q in _one):
+                            _one.append(int(k))
+                    _ia = _np.array(_one)
+                    _w = float(occs[_ia].sum())
+                    _shells[lab] = (_r, _w, float((_dd[_ia] * occs[_ia]).sum()) / _w)
+            return _shells[lab]
+
+        def _held(d0, idx, dist):
+            """'hf2' for the two F of an HF2(-) ion, 'edge' for what can be
+            the edge of a small cation's polyhedron (polyhedron_edge)."""
+            hold = []
+            if HF2_EDGE_MIN <= dist and els[idx] == 'F':
+                for j in _np.where(is_h & (d0 <= HF2_BOND_MAX))[0]:
+                    if float(_np.linalg.norm(P[j] - P[idx])) <= HF2_BOND_MAX:
+                        return 'hf2'
+            for j in _np.where(is_holder & (d0 > dedup_tol)
+                               & (d0 <= POLYHEDRON_SHELL * POLYHEDRON_MEAN_MAX))[0]:
+                sh = _shell(labs[j])
+                if (sh is None or sh[2] > POLYHEDRON_MEAN_MAX
+                        or sh[2] < POLYHEDRON_MEAN_MIN * (
+                            gemmi.Element(els[j]).covalent_r
+                            + gemmi.Element(els[idx]).covalent_r)):
+                    continue
+                b2 = float(_np.linalg.norm(P[j] - P[idx]))
+                if d0[j] <= sh[0] and b2 <= sh[0]:
+                    hold.append((sh[1], float(d0[j]), b2, P[j]))
+            shared = any(float(_np.linalg.norm(a[3] - b[3]))
+                         >= MONOVALENT_PAIR_MIN for a in hold for b in hold)
+            return ('edge' if any(polyhedron_edge(cn, b1, b2, dist, shared)
+                                  for cn, b1, b2, _ in hold) else None)
+
+        def _corner(d0, lab, idx):
+            """Do two small cations share an anion bonded to both?"""
+            s1, s2 = _shell(lab), _shell(labs[idx])
+            if s1 is None or s2 is None:
+                return False
+            return any(float(_np.linalg.norm(P[k] - P[idx])) <= s2[0]
+                       for k in _np.where(is_anion & (occs > 0)
+                                          & (d0 > dedup_tol)
+                                          & (d0 <= s1[0]))[0])
 
         aa = cc = None
         for s in st.sites:
@@ -5086,7 +5620,28 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
             # v2.0.15: see CATION_FLOOR_EXCLUDED_ELEMENTS.
             if not el_is_anion and el in CATION_FLOOR_EXCLUDED_ELEMENTS:
                 continue
+            # #102: this cation's shortest contact to any anion, and to one
+            # whose position the model cannot leave empty beside it (the
+            # rule below, without the slip: a slip can flag, not certify)
+            if not el_is_anion:
+                _ma = m[is_anion[m]]
+                if len(_ma):
+                    _al = _np.maximum(ALTERNATIVE_OCC_SUM_MAX - 1.0,
+                                      OCC_ESD_K * _np.hypot(psig0, psigs[_ma]))
+                    _co = _ma[pocc0 + poccs[_ma] - 1.0 > _al + 1e-9]
+                    _k = _ma[_np.argmin(d[_ma])]
+                    _dc = float(d[_co].min()) if len(_co) else None
+                    if (s.label not in _short
+                            or float(d[_k]) < _short[s.label][1]):
+                        _short[s.label] = [_dc, float(d[_k]), labs[_k],
+                                           pocc0, float(poccs[_k])]
             same_class = (is_anion == el_is_anion)
+            # #104: the atoms of its own class this one is bonded to
+            _fl0 = ANION_ANION_MIN if el_is_anion else CATION_CATION_MIN
+            _cb = [int(_k) for _k in m[same_class[m] & (d[m] < _fl0)]
+                   if els[_k] not in CATION_FLOOR_EXCLUDED_ELEMENTS
+                   and covalent_contact(el, v0, els[_k], vals[_k],
+                                        float(d[_k]))]
             for idx in m:
                 if not same_class[idx]:
                     continue
@@ -5122,6 +5677,24 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                 if (dist < _floor
                         and (pocc0 + poccs[idx] - 1.0) <= _allow + 1e-9):
                     continue                      # never both filled
+                # #102: over-filled, but by a slip; said, and flagged (M11)
+                if (dist < _floor and pocc0 + float(poccs[idx])
+                        < OVERFILL_SLIP_MAX - 1e-9):
+                    _sk = tuple(sorted((s.label, labs[idx])))
+                    if _sk not in _slips or dist < _slips[_sk][0]:
+                        _slips[_sk] = (dist, pocc0 + float(poccs[idx]))
+                    continue
+                # #104: a bond, or two atoms bonded to the same one
+                if dist < _floor and _cb:
+                    if int(idx) in _cb:
+                        _ck = tuple(sorted((s.label, labs[idx])))
+                        _covalent[_ck] = min(dist, _covalent.get(_ck, dist))
+                        continue
+                    if any(covalent_contact(
+                            els[_k], vals[_k], els[idx], vals[idx],
+                            float(_np.linalg.norm(P[_k] - P[idx])))
+                            for _k in _cb):
+                        continue
                 # v2.0.46: an edge of this anion's own polyanion, held short
                 # by the bonds to its centre, is not a packing contact
                 if (el_is_anion and dist < ANION_ANION_MIN and len(_cen)
@@ -5132,6 +5705,24 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                             for _j in _cen)):
                     _edges.append(dist)
                     continue
+                # #106: nor is the edge of any other small polyhedron, and a
+                # pair with one position often empty is an average
+                if el_is_anion and dist < ANION_ANION_MIN:
+                    _h = (_held(d, idx, dist) if el in POLYHEDRON_LIGANDS
+                          and els[idx] in POLYHEDRON_LIGANDS else None)
+                    if _h == 'hf2':
+                        _edges.append(dist)
+                        continue
+                    _pf = (dist >= ANION_ANION_PART_FILLED_MIN
+                           and min(pocc0, float(poccs[idx]))
+                           <= PART_FILLED_MAX + 1e-9)
+                    if _h or _pf:
+                        _nk = tuple(sorted((s.label, labs[idx])))
+                        if _nk not in _near or dist < _near[_nk][1]:
+                            _near[_nk] = ('part-filled anions' if _pf
+                                          else 'anions', dist, ANION_ANION_MIN,
+                                          pocc0, float(poccs[idx]))
+                        continue
                 # v2.0.14: the bucket now asks the same question the filter
                 # asked, and asks it of the structure rather than of a list.
                 if el_is_anion:
@@ -5140,10 +5731,11 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                     cc = dist if cc is None else min(cc, dist)
                     # v2.0.46: judged against the floor for THIS pair
                     _fl = cation_floor(el, v0, els[idx], vals[idx])
-                    _c = (dist - _fl, dist, s.label, labs[idx], _fl,
-                          pocc0, float(poccs[idx]))
-                    if _gov[0] is None or _c[0] < _gov[0][0]:
-                        _gov[0] = _c
+                    # #106: two boron or beryllium atoms that share a corner
+                    if (LIGHT_PAIR_MIN <= dist < _fl
+                            and el in CORNER_PAIR and els[idx] in CORNER_PAIR
+                            and _corner(d, s.label, idx)):
+                        _fl = LIGHT_PAIR_MIN
                     # v2.0.46: see mobile_pair
                     _mob = mobile_pair(el, v0, pocc0, els[idx], vals[idx],
                                        float(poccs[idx]))
@@ -5164,6 +5756,22 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                         if _note:
                             _mob = True
                             _dnote[(s.label, labs[idx])] = _note
+                    # #106: under the distance that needs explaining, but not
+                    # the one that condemns
+                    if not _mob and dist < _fl:
+                        _hf = cation_hard_floor(
+                            el, v0, els[idx], vals[idx], dist,
+                            min(pocc0, float(poccs[idx])))
+                        if dist >= _hf:
+                            _nk = tuple(sorted((s.label, labs[idx])))
+                            if _nk not in _near or dist < _near[_nk][1]:
+                                _near[_nk] = ('cations', dist, _fl, pocc0,
+                                              float(poccs[idx]))
+                        _fl = _hf
+                    _c = (dist - _fl, dist, s.label, labs[idx], _fl,
+                          pocc0, float(poccs[idx]))
+                    if _gov[0] is None or _c[0] < _gov[0][0]:
+                        _gov[0] = _c
                     _box = _soft if _mob else _hard
                     if _box[0] is None or _c[0] < _box[0][0]:
                         _box[0] = _c

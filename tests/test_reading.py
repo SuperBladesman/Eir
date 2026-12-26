@@ -373,7 +373,7 @@ def test_a_shared_position_counts_everything_on_it(tmp_path):
     # position 1.20 (ICSD 164286, Li and Fe on 8a and 16c, sums to 1.70)
     r = run(tmp_path, p2(0.40, 0.40, [('Ca2', 'Ca2+', 0.66667, 0.33333, 0.25, 0.40)]))
     assert (r.tier, r.code) == ('EXPUNGE', 'G5')
-    assert 'Na1-Ca2 1.634 A, floor 2.40 A' in r.evidence
+    assert 'Na1-Ca2 1.634 A, floor 2.20 A' in r.evidence
 
 
 def test_a_template_with_no_atoms_says_so(tmp_path):
@@ -477,14 +477,98 @@ def test_a_mixed_site_summing_to_one_is_not_overfilled(tmp_path):
 
 
 def test_refined_occupancies_get_three_esds_and_fixed_ones_rounding(tmp_path):
-    # the same 1.03: within 3 combined esd of 0.90(1) + 0.13(1), over the
+    # the same 1.06: within 3 combined esd of 0.90(2) + 0.16(2), over the
     # 0.02 that rounding allows fixed values
-    ok = run(tmp_path, mgo([('Mg1', 'Mg2+', 0, 0, 0, '0.90(1)'),
-                            ('Ca1', 'Ca2+', 0, 0, 0, '0.13(1)'), OX]), name='a.cif')
+    ok = run(tmp_path, mgo([('Mg1', 'Mg2+', 0, 0, 0, '0.90(2)'),
+                            ('Ca1', 'Ca2+', 0, 0, 0, '0.16(2)'), OX]), name='a.cif')
     bad = run(tmp_path, mgo([('Mg1', 'Mg2+', 0, 0, 0, 0.90),
-                             ('Ca1', 'Ca2+', 0, 0, 0, 0.13), OX]), name='b.cif')
+                             ('Ca1', 'Ca2+', 0, 0, 0, 0.16), OX]), name='b.cif')
     assert ok.tier != 'EXPUNGE', (ok.code, ok.evidence)
     assert (bad.tier, bad.code) == ('EXPUNGE', 'G5'), bad.evidence
+
+
+# ---- #102: ordinary disorder is not a clash ---------------------------------
+def test_a_position_over_filled_by_a_slip_is_flagged(tmp_path):
+    # 1.03 with fixed values is over rounding, but not an atom out of place
+    r = run(tmp_path, mgo([('Mg1', 'Mg2+', 0, 0, 0, 0.90),
+                           ('Ca1', 'Ca2+', 0, 0, 0, 0.13), OX]))
+    assert (r.tier, r.code, r.reason) == (
+        'FLAG', 'M11', 'occupancies_slightly_over'), (r.code, r.evidence)
+    assert 'total occupancy 1.030' in r.evidence
+
+
+def close_oxygens(o7):
+    # an MgO6 octahedron (2.10 A) with a seventh O 1.8 A beyond the first
+    a, d, h = 9.0, 2.10 / 9.0, 0.5
+    o = [(h + d, h, h), (h - d, h, h), (h, h + d, h), (h, h - d, h), (h, h, h + d), (h, h, h - d)]
+    sites = [('Mg1', 'Mg2+', h, h, h, 1)]
+    sites += [(f'O{i + 1}', 'O2-', round(x, 5), round(y, 5), round(z, 5), 1)
+              for i, (x, y, z) in enumerate(o)]
+    sites += [('O7', 'O2-', round(h + 3.9 / a, 5), h, h, o7)]
+    return cif('slip', (a,) * 3 + (90,) * 3, 'P 1', sites, [('Mg2+', 2), ('O2-', -2)])
+
+
+@pytest.mark.parametrize('o2, code', [(0.03, 'M11'), (0.10, 'G2')])
+def test_a_close_pair_over_filled_by_a_slip_is_flagged(tmp_path, o2, code):
+    r = run(tmp_path, close_oxygens(o2))
+    s = r.structure
+    if code == 'G2':
+        assert (r.tier, r.code) == ('EXPUNGE', 'G2'), (r.code, r.evidence)
+        assert not str(s['occupancy_slip']).startswith('O1')
+    else:
+        assert (r.tier, r.code) == ('FLAG', 'M11'), (r.code, r.evidence)
+        assert '1.800 A apart, occupancies sum to 1.030' in str(s['occupancy_slip'])
+
+
+def k_and_water(k, w):
+    # K with six O at 2.95 A, and a seventh 1.50 A away on the diagonal
+    a, d, q = 9.0, 2.95 / 9.0, 1.5 / 3 ** 0.5 / 9.0
+    h = 0.5
+    o = [(h + d, h, h), (h - d, h, h), (h, h + d, h), (h, h - d, h), (h, h, h + d), (h, h, h - d)]
+    sites = [('K1', 'K1+', h, h, h, k)]
+    sites += [(f'O{i + 1}', 'O2-', round(x, 5), round(y, 5), round(z, 5), 1)
+              for i, (x, y, z) in enumerate(o)]
+    sites += [('O7', 'O2-', round(h + q, 5), round(h + q, 5), round(h + q, 5), w)]
+    return cif('kw', (a,) * 3 + (90,) * 3, 'P 1', sites, [('K1+', 1), ('O2-', -2)])
+
+
+def test_a_bond_between_alternatives_does_not_condemn(tmp_path):
+    # 0.35 and 0.60 can be filled one at a time (COD 4315582), 0.65 and 0.60
+    # cannot, and a K-O contact of 1.50 A that must sometimes be there is G6
+    r = run(tmp_path, k_and_water(0.35, 0.60), name='a.cif')
+    assert (r.tier, r.code, r.reason) == (
+        'FLAG', 'M11', 'bond_between_alternatives'), (r.code, r.evidence)
+    assert 'K1-O7 1.500 A' in r.evidence
+    r = run(tmp_path, k_and_water(0.65, 0.60), name='b.cif')
+    assert (r.tier, r.code) == ('EXPUNGE', 'G6'), (r.code, r.evidence)
+
+
+def test_a_minority_species_is_flagged_for_the_main_ones_bonds(tmp_path):
+    # Ca at 0.05 on Mg's position, 1.95 A from O: short for Ca, ordinary for Mg
+    r = run(tmp_path, cif('mgo', (3.90,) * 3 + (90,) * 3, 'F m -3 m',
+                          [('Mg1', 'Mg2+', 0, 0, 0, 0.95), ('Ca1', 'Ca2+', 0, 0, 0, 0.05), OX],
+                          [('Mg2+', 2), ('Ca2+', 2), ('O2-', -2)]))
+    assert (r.tier, r.code, r.reason) == (
+        'FLAG', 'M8', 'minority_contact_short'), (r.code, r.evidence)
+
+
+def test_a_hydrogen_on_a_split_water_does_not_make_it_a_clash(tmp_path):
+    # two half-water positions 1.0 A apart, a hydrogen written on each: the
+    # oxygens sum to 1.00, so they are alternatives whatever the hydrogens do
+    r = run(tmp_path, cif('split_w', (6.0,) * 3 + (90,) * 3, 'P 1',
+                          [('Ba1', 'Ba2+', 0, 0, 0, 1),
+                           ('O1', 'O2-', 0.5, 0.5, 0.4167, 0.5),
+                           ('H1', 'H1+', 0.5, 0.5, 0.4167, 1),
+                           ('O2', 'O2-', 0.5, 0.5, 0.5833, 0.5),
+                           ('H2', 'H1+', 0.5, 0.5, 0.5833, 1)],
+                          [('Ba2+', 2), ('O2-', -2), ('H1+', 1)]))
+    assert r.code != 'G2', r.evidence
+
+
+def test_a_hydrogen_written_at_the_oxygen_is_flagged(tmp_path):
+    r = run(tmp_path, mgo([MG, OX, ('H1', 'H1+', 0.5, 0.5, 0.5, 1)]))
+    assert (r.tier, r.code) == ('FLAG', 'M11'), (r.code, r.evidence)
+    assert 'H1 written at the position of O1' in r.evidence
 
 
 # ---- 2.0.49: a dopant on a mobile ion's position (#50) ----------------------
@@ -719,3 +803,131 @@ def test_g7_floor_falls_back_and_keeps_the_tabulated_label():
     code, _, ev = e.classify_site(dict(row, cn_shannon_min=6), g)
     assert code == 'G7' and 'below the smallest tabulated (6)' in ev, ev
     assert e._measured_cn_min(dict(row, valence=float('inf'))) is None
+
+
+# ---- a multiplicity column that holds site-symmetry orders (#98) ----------
+
+def with_multiplicities(text, column):
+    """The text with a multiplicity column, one entry per atom site."""
+    text = text.replace('_atom_site_occupancy\n',
+                        '_atom_site_occupancy\n_atom_site_symmetry_multiplicity\n')
+    for label, m in column.items():
+        text = re.sub(rf'(?m)^({label} .*)$', rf'\1 {m}', text)
+    return text
+
+
+def perovskite(**column):
+    # P m -3 m, 48 operations: Sr, Ti and O make 1, 1 and 3 atoms, so their
+    # site-symmetry orders are 48, 48 and 16
+    return with_multiplicities(
+        cif('sto', (3.905, 3.905, 3.905, 90, 90, 90), 'P m -3 m',
+            [('Sr1', 'Sr2+', 0, 0, 0, 1), ('Ti1', 'Ti4+', 0.5, 0.5, 0.5, 1),
+             ('O1', 'O2-', 0.5, 0.5, 0, 1)],
+            [('Sr2+', 2), ('Ti4+', 4), ('O2-', -2)]), column)
+
+
+def test_site_symmetry_orders_are_read_as_multiplicities(tmp_path):
+    # as SHELXL and OLEX2 wrote them; EXPUNGE (P2) before
+    r = run(tmp_path, perovskite(Sr1=48, Ti1=48, O1=16))
+    ref = run(tmp_path, perovskite(Sr1=1, Ti1=1, O1=3), name='ref.cif')
+    assert r.structure['structure_pgrm_code'] != 'P2'
+    assert r.tier == ref.tier
+    assert 'site-symmetry orders' in notes(r)
+    # everything but the file's name and how it was read is the same
+    for column in ref.structure.index:
+        if column not in ('filename', 'cif_read_from', 'cif_reading_notes'):
+            a, b = r.structure[column], ref.structure[column]
+            assert a == b or (a != a and b != b), (column, a, b)
+
+
+def test_correct_multiplicities_are_left_alone(tmp_path):
+    p = tmp_path / 'ref.cif'
+    p.write_text(perovskite(Sr1=1, Ti1=1, O1=3))
+    rec = eir.engine.read_cif_structures(p)[0]
+    assert not rec['changed'] and not rec['notes']
+
+
+@pytest.mark.parametrize('column', [
+    dict(Sr1=48, Ti1=48, O1=12),    # one order wrong
+    dict(Sr1=1, Ti1=1, O1=16),      # one order among multiplicities
+    dict(Sr1=1, Ti1=1, O1=6),       # a multiplicity the position does not have
+])
+def test_a_column_that_contradicts_itself_is_still_p2(tmp_path, column):
+    r = run(tmp_path, perovskite(**column))
+    assert r.structure['structure_pgrm_code'] == 'P2'
+    assert 'site-symmetry orders' not in notes(r)
+
+
+@pytest.mark.parametrize('formula, converted', [('Ca1 Mg2 O2', True),
+                                                ('Ca4 Mg2 O2', False),
+                                                (None, False)])
+def test_one_telling_position_needs_the_formula(tmp_path, formula, converted):
+    # P 2/m, 4 operations. Mg and O sit on mirrors, where multiplicity and
+    # order are both 2, so only Ca can tell: 4 is its order at the origin,
+    # or the multiplicity of a general position it does not occupy
+    text = with_multiplicities(
+        cif('p2m', (5.1, 3.9, 6.2, 90, 101, 90), 'P 1 2/m 1',
+            [('Ca1', 'Ca2+', 0, 0, 0, 1), ('Mg1', 'Mg2+', 0.31, 0.5, 0.27, 1),
+             ('O1', 'O2-', 0.36, 0, 0.21, 1)],
+            extra=f"_chemical_formula_sum '{formula}'" if formula else ''),
+        dict(Ca1=4, Mg1=2, O1=2))
+    p = tmp_path / 'p2m.cif'
+    p.write_text(text)
+    rec = eir.engine.read_cif_structures(p)[0]
+    p.write_text(rec['text'])
+    p2, _ = eir.engine.site_orbit_check(p)
+    assert rec['changed'] is converted and bool(p2) is not converted
+
+
+def test_a_shared_position_counts_once(tmp_path):
+    # Ca and Sr on one position are one piece of evidence, not two
+    text = with_multiplicities(
+        cif('p2m', (5.1, 3.9, 6.2, 90, 101, 90), 'P 1 2/m 1',
+            [('Ca1', 'Ca2+', 0, 0, 0, 0.5), ('Sr1', 'Sr2+', 0, 0, 0, 0.5),
+             ('Mg1', 'Mg2+', 0.31, 0.5, 0.27, 1), ('O1', 'O2-', 0.36, 0, 0.21, 1)]),
+        dict(Ca1=4, Sr1=4, Mg1=2, O1=2))
+    p = tmp_path / 'p2m.cif'
+    p.write_text(text)
+    assert not eir.engine.read_cif_structures(p)[0]['changed']
+
+
+def test_a_file_the_reading_stage_copies_keeps_its_uncertainty(tmp_path):
+    # any repair will do: here a bond list holding only placeholders. The
+    # uncertainty was looked up under the file's own path, not its copy's
+    r = run(tmp_path, sno2() + BONDS + 'Sn1 O1 ? ?\n')
+    ref = run(tmp_path, sno2(), name='ref.cif')
+    assert notes(r) and not notes(ref)
+    assert r.structure['gii_sigma'] == ref.structure['gii_sigma'] > 0
+
+
+# ---- atoms the file says it did not place (#108) -----------------------------
+def with_flags(dummy, extra=()):
+    """Rutile-type SnO2 with a calc_flag column and one more atom, which the
+    file flags as a dummy at -1, -1, -1 as COD files do."""
+    rows = ['Sn1 Sn4+ 2 0 0 0 1 d', 'O1 O2- 4 0.3056 0.3056 0 1 d', *extra]
+    if dummy:
+        rows.append(f'{dummy} 8 -1. -1. -1. 6. dum')
+    t = sno2().split('loop_\n_atom_site_label')[0]
+    return (t + 'loop_\n_atom_site_label\n_atom_site_type_symbol\n'
+            '_atom_site_symmetry_multiplicity\n_atom_site_fract_x\n'
+            '_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_occupancy\n'
+            '_atom_site_calc_flag\n' + '\n'.join(rows) + '\n')
+
+
+def test_a_hydrogen_with_no_position_is_left_out_and_said(tmp_path):
+    r = run(tmp_path, with_flags('H1 H1+'))
+    assert (r.tier, r.code) == ('ACCEPT', '-'), (r.code, r.evidence)
+    assert 'left out H1: the file gives no position for it' in notes(r)
+    assert tin(r) == pytest.approx(tin(run(tmp_path, sno2(), name='r.cif')), abs=1e-3)
+
+
+def test_any_other_atom_with_no_position_stops_the_file(tmp_path):
+    r = run(tmp_path, with_flags('O2 O2-'))
+    assert (r.tier, r.code, r.reason) == ('NOT_ASSESSED', 'R1', 'atoms_not_placed')
+    assert 'no position for O2' in r.evidence, r.evidence
+
+
+def test_a_flag_on_every_atom_says_nothing(tmp_path):
+    t = with_flags(None).replace(' 1 d\n', ' 1 dum\n')
+    assert t.count('dum') == 2
+    assert run(tmp_path, t).tier == 'ACCEPT'

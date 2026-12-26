@@ -5747,7 +5747,44 @@ def process_single_cif(file_path, user_oxidation_states=None):
         # v2.0.49 (#49): labels written at one position that over-fill
         # it, worst first; the gate (G1, G5 or G2) reads the first
         _po_raw = _POSITION_OVERFULL.pop(str(file_path), None)
-        _po = _po_raw or []
+        _po = [r for r in _po_raw or [] if not r['slip']]
+        # #102: over-fills too small to condemn on: positions, then pairs
+        _sl = [f"{r['h_at'][0]} written at the position of {r['h_at'][1]}"
+               if r.get('h_at') else
+               f"{' and '.join(r['labels'])} written at one position, total "
+               f"occupancy {r['total']:.3f}"
+               for r in _po_raw or [] if r['slip']]
+        _sp = _OCCUPANCY_SLIPS.pop(str(file_path), None) or {}
+        _sl += [f'{_a} and {_b} {_d:.3f} A apart, occupancies sum to {_t:.3f}'
+                for (_a, _b), (_d, _t) in
+                sorted(_sp.items(), key=lambda kv: kv[1][0])[:3]]
+        results['occupancy_slip'] = '; '.join(_sl) or None
+        # #104: covalent bonds between ions of like sign, shortest first
+        _cvl = _COVALENT_CONTACTS.pop(str(file_path), None) or {}
+        results['covalent_contact'] = '; '.join(
+            f'{_a}-{_b} {_d:.3f} A' for (_a, _b), _d in
+            sorted(_cvl.items(), key=lambda kv: kv[1])[:3]) or None
+        # #106: contacts under their limit that no gate condemns
+        _nr = _NEAR_CONTACTS.pop(str(file_path), None) or {}
+        results['near_contact'] = '; '.join(
+            f'{_a}-{_b} {_v[1]:.3f} A, limit {_v[2]:.2f} A'
+            + (f', positions {_v[3]:.3f} and {_v[4]:.3f} filled'
+               if min(_v[3], _v[4]) < 1.0 - 1e-6 else '')
+            for (_a, _b), _v in sorted(_nr.items(), key=lambda kv: kv[1][1])[:3]
+            ) or None
+        results['near_contact_ions'] = '; '.join(
+            sorted({_v[0] for _v in _nr.values()})) or None
+        # #102: each cation's shortest contact to an anion it must sometimes
+        # sit beside, and what its shortest bond is where that is another
+        _sc = _SHORTEST_COEXISTING.pop(str(file_path), None) or {}
+        for _s in results['sites']:
+            _v = _sc.get(_s.get('site_label'))
+            _s['min_bond_coexisting'] = (
+                None if not _v or _v[0] is None else round(_v[0], 4))
+            _s['shortest_bond_alternative'] = (
+                None if not _v or (_v[0] is not None and _v[0] <= _v[1] + 0.02)
+                else f"{_s.get('site_label')}-{_v[2]} {_v[1]:.3f} A, positions "
+                     f"{_v[3]:.3f} and {_v[4]:.3f} filled")
         results['position_overfull'] = '; '.join(
             f"{' and '.join(r['labels'])} written at one position, total "
             f"occupancy {r['total']:.3f} against at most {r['limit']:.3f}"
@@ -5756,7 +5793,7 @@ def process_single_cif(file_path, user_oxidation_states=None):
         # ... and as a screen, so the summary counts it; None where the
         # positions could not be read
         results['position_occupancy_plausible'] = (
-            None if _po_raw is None else not _po_raw)
+            None if _po_raw is None else not _po)
         # v2.0.14: `if _aa` discards a measured 0.0 as though it were
         # absent. dedup_tol keeps 0.0 from arising today, so this is a
         # correctness fix rather than a behaviour change - but 'no value'
@@ -5828,8 +5865,8 @@ def process_single_cif(file_path, user_oxidation_states=None):
             print(f"\n  CATION CONTACT TOO SHORT: two cations {_d:.3f} A "
                   f"apart, below the {_fl:.2f} A floor for the pair.")
             print(f"  Cations repel; edge- and face-sharing polyhedra bring "
-                  f"them to 2.6-3.0 A and no closer. A contact below this is "
-                  f"a coordinate or symmetry fault, not chemistry.")
+                  f"them to 2.6-3.0 A, and few pairs come closer. A contact "
+                  f"below this is a coordinate or symmetry fault.")
             print(f"  Split sites are already exempt: a single atom modelled "
                   f"as two partly-occupied positions is not two cations.")
 
@@ -6590,6 +6627,10 @@ def batch_process_directory(directory_path):
                     'position_overfull': result.get('position_overfull'),  # v2.0.49
                     'position_overfull_code': result.get(
                         'position_overfull_code'),                           # v2.0.49
+                    'occupancy_slip': result.get('occupancy_slip'),  # #102
+                    'covalent_contact': result.get('covalent_contact'),  # #104
+                    'near_contact': result.get('near_contact'),          # #106
+                    'near_contact_ions': result.get('near_contact_ions'),
                     'position_occupancy_plausible': result.get(
                         'position_occupancy_plausible'),                     # v2.0.49
                     'anion_packing_plausible': result.get('anion_packing_plausible'),

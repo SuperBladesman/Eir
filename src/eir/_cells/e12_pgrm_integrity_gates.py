@@ -206,6 +206,45 @@ PGRM_MIXED_VALENCE_TOL = 0.05
 # ligand (see G7 in classify_site).
 CN_DEFICIT_BVS_FRACTION = 0.50
 
+# #102: WHICH BOND G6 MAY JUDGE.
+#
+# G6 set the site's shortest contact against the shortest ever measured, and
+# in a disordered model that contact can join two positions the model never
+# fills together: a zeolite's K at 0.35 with a water at 0.60 1.38 A away
+# (COD 4315582). The packing gates and G1 have asked whether a pair can be
+# filled one at a time since 2.0.46; G6 did not. It also judged minority
+# species, which M8, M10 and G7 do not: Ca at 0.0045 on a niobium site has a
+# niobium site's bonds (9007254).
+#
+# G6 now judges the site's main species, on its shortest contact to an anion
+# it must sometimes sit beside (min_bond_coexisting). Where only a contact
+# between alternatives is too short, the site is M11: the sum counts a bond
+# that is never there. A minority species with such a contact is M8. Both
+# are FLAG at best, so nothing G6 used to condemn is accepted. The minority
+# rule needs that: an amphibole's Na at 0.065 on a shared position, 1.89 A
+# from oxygen (COD 1526342), probably does have a misprinted coordinate.
+
+# #100: AN ASSUMED VALENCE DOES NOT CONDEMN.
+#
+# G6 and G7 read the valence: G6 through the bond lengths measured for the
+# ion at that valence, G7 through the sum it falls short of. Where the file
+# states none, Eir assumes the element's first common valence (M15), and the
+# evidence then rests on Eir's assumption, not on the file. On 1,967 random
+# carbon-free COD entries, 83 were EXPUNGE on G6 or G7 at an assumed valence,
+# and 65 of them wrongly: the N of ammonium salts, amines and nitrides taken
+# as N(3+), the As of arsenides as As(3+), a vanadate's V as V(3+). M15 says
+# an assumption can flag but never certify; it cannot condemn either, as an
+# estimated bond length cannot (M14). The site goes on to the other gates,
+# which read distances alone, and M15 carries what G6 or G7 would have said.
+#
+# G6 stands for the alkali metals and the alkaline earths. They take one
+# valence in every compound this model describes, so a file that omits it
+# leaves nothing in doubt, and a K-O contact of 1.5 A is as impossible
+# without a charge written beside it. G7 has no such exception: it compares
+# a sum with the ligands Eir counted, and a cation bonded to an element whose
+# role was itself assumed (La to Sn, Ca to N) has ligands Eir left out.
+ONE_VALENCE_CATIONS = ALWAYS_MONOVALENT | {'Be', 'Mg', 'Ca', 'Sr', 'Ba'}
+
 # The two packing floors come from CELL 1, where they are set from the
 # measured distributions. Re-declaring them here would be a second copy that
 # drifts: the structural self-check flagged exactly that when this cell first
@@ -460,6 +499,10 @@ def classify_site(row, struct):
     if _pgrm_has_value(_lg):
         return ('R5', 'coordination_compound', str(_lg).strip())
 
+    # #100: what G6 or G7 would have said at a valence Eir assumed, for M15
+    _assumed = str(row.get('bvs_valence_source')) in ASSUMED_VALENCE_SOURCES
+    _at_assumed = None
+
     # ---- G : can the atoms be where it says? ----------------------------
     if _pgrm_is_false(row.get('contact_above_floor')):
         d = _pgrm_f(row.get('min_bond_length'))
@@ -475,14 +518,33 @@ def classify_site(row, struct):
     _blr = _pgrm_f(row.get('bl_ratio_min'))
     _bln = _bl_sample(row)
     _blt = _pgrm_f(row.get('bl_tier'))
+    # #102: the contact G6 judges is one the model must sometimes fill, at
+    # the site's main species. Output from before #102 has no such column,
+    # and is judged on its shortest contact.
+    _untested = None                                                 # #110
+    _never = _minor = None
+    _alt = row.get('shortest_bond_alternative')
+    _g6d = _pgrm_f(row.get('min_bond_length'))
+    if (_blr == _blr and _blr < MEASURED_MIN_RATIO
+            and _bln >= MEASURED_MIN_SAMPLE
+            and _blt == _blt and _blt <= 2 and _pgrm_has_value(_alt)):
+        _g6d = _pgrm_f(row.get('min_bond_coexisting'), np.inf)
+        _blr = _g6d / _pgrm_f(row.get('bl_expected_min'))
+        if not _blr < MEASURED_MIN_RATIO:
+            _never = str(_alt).strip()
     if (_blr == _blr and _blr < MEASURED_MIN_RATIO
             and _bln >= MEASURED_MIN_SAMPLE
             and _blt == _blt and _blt <= 2):
-        return ('G6', 'contact_below_measured_minimum',
-                f'{row.get("element")}({row.get("valence")}) at CN {row.get("cn")}: '
-                f'{_pgrm_f(row.get("min_bond_length")):.3f} A against a measured '
-                f'minimum of {_pgrm_f(row.get("bl_expected_min")):.3f} A over '
-                f'{int(_bln)} polyhedra, a ratio of {_blr:.3f}')
+        _g6 = (f'{row.get("element")}({row.get("valence")}) at CN {row.get("cn")}: '
+               f'{_g6d:.3f} A against a measured '
+               f'minimum of {_pgrm_f(row.get("bl_expected_min")):.3f} A over '
+               f'{int(_bln)} polyhedra, a ratio of {_blr:.3f}')
+        if _pgrm_is_false(row.get('is_dominant_species')):
+            _minor = _g6                                             # #102
+        elif not _assumed or row.get('element') in ONE_VALENCE_CATIONS:
+            return ('G6', 'contact_below_measured_minimum', _g6)
+        else:
+            _at_assumed = _g6                                        # #100
 
     cn = _pgrm_f(row.get('cn'))
     if cn == 0 or str(row.get('cn_fault')) == 'no_shell_found':
@@ -525,10 +587,13 @@ def classify_site(row, struct):
             # marginal or NOT supported: the split shell is real but the
             # origin hypothesis failed. Fall through to the packing floors,
             # which judge on the measurement rather than on a rejected claim.
-            if _sv in ('marginal', 'NOT supported', 'inconclusive'):
-                _fall_through = True
-            else:
-                return ('G4', 'split_shell_cause_unknown', _ev)
+            _fall_through = True
+            if _sv not in ('marginal', 'NOT supported', 'inconclusive'):
+                # #110: the test could not run, so nothing supports the
+                # shift. FLAG (M7), after the gates that measure
+                _untested = (
+                    f'first-shell spread {s0:.2f} -> {s1:.2f} at '
+                    f'{row.get("proposed_shift")}; {_sv}')
         if not _fall_through:
             return ('G4', 'cation_on_wrong_origin', _ev + '; not yet tested')
 
@@ -557,11 +622,13 @@ def classify_site(row, struct):
     if (cn == cn and _floor == _floor and cn < _floor
             and _bpd == _bpd and _bpd < -100.0 * CN_DEFICIT_BVS_FRACTION
             and _pgrm_is_true(row.get('is_dominant_species'))):
-        return ('G7', 'coordination_incomplete',
-                f'{row.get("element")}({row.get("valence")}) at CN {int(cn)}, '
-                f'below the smallest {_floor_src} ({int(_floor)}); bond valence '
-                f'sum {_pgrm_f(row.get("bvs")):.3f} for a valence of '
-                f'{row.get("valence")} ({_bpd:+.0f}%)')
+        _g7 = (f'{row.get("element")}({row.get("valence")}) at CN {int(cn)}, '
+               f'below the smallest {_floor_src} ({int(_floor)}); bond valence '
+               f'sum {_pgrm_f(row.get("bvs")):.3f} for a valence of '
+               f'{row.get("valence")} ({_bpd:+.0f}%)')
+        if not _assumed:
+            return ('G7', 'coordination_incomplete', _g7)
+        _at_assumed = _g7                                            # #100
 
     # ORDER WITHIN G. The packing floors are asked LAST, after the tested
     # origin hypothesis, because a supported shift EXPLAINS them.
@@ -614,6 +681,12 @@ def classify_site(row, struct):
     # fault is still expunged; G2 no longer reads the unit's own bond.
     if _pgrm_has_value(_hu):
         return ('R8', 'homopolar_unit', str(_hu).strip())
+    # #104: two atoms Eir took as ions of like sign are bonded to each other.
+    # Asked of the whole structure, as R5 is: with the roles wrong, or a bond
+    # no parameter describes, none of its sums can be trusted.
+    _cvl = struct.get('covalent_contact')
+    if _pgrm_has_value(_cvl):
+        return ('R8', 'covalent_contact', str(_cvl).strip())
     if row.get('bvs') is None or _pgrm_f(row.get('bvs')) != _pgrm_f(row.get('bvs')):
         # v2.0.51 (#67): no valence stated and none to assume (an element
         # with no usual valence in Data/common_oxidation_states.json: Np, Pu,
@@ -701,7 +774,7 @@ def classify_site(row, struct):
     # stated, and GeI2 was summed as Ge(4+), which the formula does not
     # balance; where the file gives a formula, the evidence says what it
     # sums to with the valences assumed.
-    if str(row.get('bvs_valence_source')) in ASSUMED_VALENCE_SOURCES:
+    if _assumed:
         _av = _pgrm_f(row.get('bvs_valence'))
         if _av != _av:
             _av = _pgrm_f(row.get('valence'))
@@ -711,7 +784,9 @@ def classify_site(row, struct):
                 f'usable valence for it'
                 + (f'; with the valences assumed, the formula '
                    f'{str(struct.get("chemical_formula")).strip()} sums to '
-                   f'{_q:+g}' if _q == _q and abs(_q) > 0.05 else ''))
+                   f'{_q:+g}' if _q == _q and abs(_q) > 0.05 else '')
+                + (f'; that valence, or its role as a cation, does not fit '
+                   f'its surroundings: {_at_assumed}' if _at_assumed else ''))
 
     # v2.0.46: mobile ions on partly filled positions closer than their
     # floor, read as never filled together; see mobile_pair in CELL 1.
@@ -724,6 +799,37 @@ def classify_site(row, struct):
                     'is empty')
         return ('M11', 'mobile_ions_close',
                 _mobile + '; read as positions not filled together')
+
+    # #110: a split shell whose shift could not be tested
+    if _untested:
+        return ('M7', 'split_shell_not_tested', _untested)
+
+    # #102: too short for a minority species, whose position the main one sizes
+    if _minor:
+        return ('M8', 'minority_contact_short',
+                _minor + '; a minority species, at a position another one sizes')
+    # #102: the sum counts a bond between positions never filled together
+    if _never:
+        return ('M11', 'bond_between_alternatives',
+                _never + '; the model never fills both, so this is not a '
+                'bond, though the sum counts it')
+    # #102: positions over-filled by less than a gate condemns on
+    _slip = struct.get('occupancy_slip')
+    if _pgrm_has_value(_slip):
+        return ('M11', 'occupancies_slightly_over', str(_slip).strip())
+
+    # #106: closer than sound structures usually are, but not so close that
+    # the distance alone condemns
+    _nrc = struct.get('near_contact')
+    if _pgrm_has_value(_nrc):
+        _nri = [x.strip() for x in
+                str(struct.get('near_contact_ions')).split(';')]
+        if 'cations' in _nri:
+            return ('M16', 'cations_close', str(_nrc).strip())
+        if 'anions' in _nri:
+            return ('M16', 'anions_close', str(_nrc).strip())
+        return ('M11', 'anions_close_part_filled',
+                str(_nrc).strip() + '; the average of a disordered pair')
 
     # v2.0.22 (4.1): the bond-valence distance screen, as an M FLAG.
     #
@@ -1035,9 +1141,11 @@ def classify_pgrm(df):
                   # v2.0.50: M14 below M10, which it mirrors for an
                   # estimate; M13, a caveat, after M12 and before M3/M2.
                   # v2.0.51 (#67): M15, a caveat, directly above M13.
-                  'M5': 16, 'M8': 17, 'M11': 18, 'M10': 19, 'M14': 20,
-                  'M7': 21, 'M4': 22, 'M1': 23, 'M6': 24, 'M12': 25,
-                  'M15': 26, 'M13': 27, 'M3': 28, 'M2': 29, '-': 99}
+                  # #106: M16 directly below M11, for the same reason.
+                  'M5': 16, 'M8': 17, 'M11': 18, 'M16': 19, 'M10': 20,
+                  'M14': 21, 'M7': 22, 'M4': 23, 'M1': 24, 'M6': 25,
+                  'M12': 26, 'M15': 27, 'M13': 28, 'M3': 29, 'M2': 30,
+                  '-': 99}
     # v2.0.47: among sites failing the same contact gate, the headline
     # evidence is the worst site's on the measure that gate judges, not the
     # last row's: the shortest contact for G1, the lowest ratio to the
@@ -1405,6 +1513,24 @@ def VALIDATE_GATES(verbose=True):
            and _u20[0] == 'M13' and _n20[:2] == ('R1', 'no_valence_to_assume'),
            f'Zn assumed +2: {_c20[0]} ({_c20[2]}); formula: {_q20[2]}; '
            f'stated: {_u20[0]}; none to assume: {_n20[1]}')
+
+    # #100. Neither G6 nor G7 condemns at a valence Eir assumed; M15 carries
+    # what they would have said. At a stated valence both stand, and G6
+    # stands at an assumed one for an ion that has no other (K, Ca).
+    _s21 = dict(_e15, bl_tier=1, bl_n_polyhedra=200, bl_expected_min=1.90,
+                min_bond_length=1.60, bl_ratio_min=0.842)
+    _g21 = dict(_z19, bvs_valence=4, bl_tier=1)
+    def _at(row, src, **kw):
+        return classify_site(dict(row, bvs_valence_source=src, **kw), _g15)
+    _r21 = [_at(_s21, 'database'), _at(_s21, 'cif_per_atom'),
+            _at(_s21, 'database', element='K', valence=1, bvs_valence=1),
+            _at(_g21, 'database'), _at(_g21, 'cif_per_atom')]
+    report('21. G6, G7: an assumed valence does not condemn; a stated one does',
+           [r[0] for r in _r21] == ['M15', 'G6', 'G6', 'M15', 'G7']
+           and 'a ratio of 0.842' in _r21[0][2]
+           and 'below the smallest measured (6)' in _r21[3][2],
+           f'G6: Zn assumed {_r21[0][0]}, stated {_r21[1][0]}, K assumed '
+           f'{_r21[2][0]}; G7: Zr assumed {_r21[3][0]}, stated {_r21[4][0]}')
 
     ok = all(results)
     if verbose:
@@ -2069,13 +2195,20 @@ def VALIDATE_PARSING(verbose=True):
     _case(44, 'a mixed site summing to one is not over-filled', _t44)
 
     def _t45():
-        ok, e1 = _po(_parsing_run(_mgo([('Mg1', 'Mg2+', 0, 0, 0, '0.90(1)'),
-                                        ('Ca1', 'Ca2+', 0, 0, 0, '0.13(1)'), _o49])))
+        # over by 0.06: within 3 standard uncertainties of refined values,
+        # beyond rounding of fixed ones; over by 0.03, fixed, is a slip (#102)
+        ok, e1 = _po(_parsing_run(_mgo([('Mg1', 'Mg2+', 0, 0, 0, '0.90(2)'),
+                                        ('Ca1', 'Ca2+', 0, 0, 0, '0.16(2)'), _o49])))
         bad, e2 = _po(_parsing_run(_mgo([('Mg1', 'Mg2+', 0, 0, 0, 0.90),
-                                         ('Ca1', 'Ca2+', 0, 0, 0, 0.13), _o49])))
-        return (ok is None and bad == 'G5' and 'against at most 1.020' in e2,
-                f'refined {ok}: {e1}; fixed {bad}: {e2}')
-    _case(45, 'over by 0.03: within 3 esd of refined values, beyond fixed rounding', _t45)
+                                         ('Ca1', 'Ca2+', 0, 0, 0, 0.16), _o49])))
+        _sl = _parsing_run(_mgo([('Mg1', 'Mg2+', 0, 0, 0, 0.90),
+                                 ('Ca1', 'Ca2+', 0, 0, 0, 0.13), _o49]))
+        slip, e3 = _po(_sl)
+        return (ok is None and bad == 'G5' and 'against at most 1.020' in e2
+                and slip is None and 'total occupancy 1.030' in str(_sl.get('occupancy_slip')),
+                f'refined {ok}: {e1}; fixed {bad}: {e2}; by 0.03 {slip}, '
+                f'slip: {_sl.get("occupancy_slip")}')
+    _case(45, 'over by 0.06: within 3 esd of refined values, beyond fixed rounding; 0.03 a slip', _t45)
 
     # ---- v2.0.49: a dopant on a mobile ion's position (#50) ----------------
     def _dop(r):
@@ -2172,6 +2305,43 @@ def VALIDATE_PARSING(verbose=True):
                 f'Ni(3) CN 6 to O {b[("Ni", 3, 6, "O")]}, V(2.5) CN 6 to O '
                 f'{b[("V", 2.5, 6, "O")]}')
     _case(53, 'each kind of estimate carries its own band', _t53)
+
+    # ---- site-symmetry orders in the multiplicity column (#98) -----------
+    def _t54():
+        # cubic perovskite SrTiO3, P m -3 m, 48 operations. SHELXL writes
+        # the site-symmetry orders 48, 48 and 16 where 1, 1 and 3 belong
+        def _pv(sr, ti, o):
+            t = _parsing_cif('sto54', 3.905, 'P m -3 m',
+                             [('Sr1', 'Sr2+', 0, 0, 0, 1), ('Ti1', 'Ti4+', 0.5, 0.5, 0.5, 1),
+                              ('O1', 'O2-', 0.5, 0.5, 0, 1)],
+                             loop=[('Sr2+', 2), ('Ti4+', 4), ('O2-', -2)])
+            t = t.replace('_atom_site_occupancy\n',
+                          '_atom_site_occupancy\n_atom_site_symmetry_multiplicity\n')
+            for lab, m in (('Sr1', sr), ('Ti1', ti), ('O1', o)):
+                t = re.sub(rf'(?m)^({lab} .*)$', rf'\1 {m}', t)
+            return t
+        d = tempfile.mkdtemp()
+        out = []
+        try:
+            for k, ms in enumerate(((48, 48, 16), (1, 1, 3), (48, 48, 12))):
+                p = os.path.join(d, f'sto54_{k}.cif')
+                with open(p, 'w', encoding='utf-8') as f:
+                    f.write(_pv(*ms))
+                rec = read_cif_structures(p)[0]
+                with open(p, 'w', encoding='utf-8') as f:
+                    f.write(rec['text'])
+                out.append((rec['changed'], bool(site_orbit_check(p)[0]),
+                            deposited_site_multiplicities(p)[0]))
+        finally:
+            for f in os.listdir(d):
+                os.unlink(os.path.join(d, f))
+            os.rmdir(d)
+        right = {'Sr1': 1, 'Ti1': 1, 'O1': 3}
+        return (out[0] == (True, False, right) and out[1] == (False, False, right)
+                and out[2][:2] == (False, True),
+                f'(changed, P2, multiplicities): orders {out[0]}; '
+                f'multiplicities {out[1]}; one order wrong {out[2]}')
+    _case(54, 'site-symmetry orders read as such; one that is not is still P2', _t54)
 
     ok = all(results)
     if verbose:

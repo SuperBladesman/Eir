@@ -1712,8 +1712,10 @@ def coordinated_ligands(cif_path):
 #     file does not count. Of about 7,000 entries tested it fires on two,
 #     both EXPUNGE before on G2 or passed: 38769 (CoFe2O4, O stated 32 and
 #     giving 8) and 213536 (CsIO3, O stated 9 and giving 18, images 0.041 A
-#     apart). ICSD 31299 and 31300 (NiCr2O4) gave 4 for 16 because their
-#     setting was misread; R7, asked first, says so (below).
+#     apart). A column of site-symmetry orders, as SHELXL wrote, is not a
+#     mismatch: the reading stage converts it (#98). ICSD 31299 and 31300
+#     (NiCr2O4) gave 4 for 16 because their setting was misread; R7, asked
+#     first, says so (below).
 #   M12, off_special_position: the orbit matches only once images 0.002 to
 #     0.02 A apart are merged, and a coordinate departs from the special
 #     position by more than half its last stated digit and more than three
@@ -1793,13 +1795,7 @@ def site_orbit_check(cif_path):
     M = np.array(st.cell.orth.mat.tolist())
 
     def _count(f0, tol):
-        kept = []
-        for op in st.spacegroup.operations():
-            g = np.array(wrap_into_cell(op.apply_to_xyz(list(f0))))
-            if not any(np.linalg.norm(M @ ((g - k) - np.round(g - k))) <= tol
-                       for k in kept):
-                kept.append(g)
-        return kept
+        return merged_images(f0, st.spacegroup.operations(), M, tol)
 
     def _num(s):
         s = str(s)
@@ -1913,7 +1909,11 @@ def add_coordination_quality(batch_csv_path, cif_directory,
     _paths, _seen_p = [], set()
     for _fn0 in df['filename']:
         if isinstance(_fn0, str):
-            _p0 = os.path.join(cif_directory, _fn0)
+            # #98: as read, as the row loop below looks it up. Joined to
+            # cif_directory, a file the reading stage had copied missed both
+            # caches: its distances were measured again and it had no
+            # uncertainty, so M9 could not be asked of it.
+            _p0 = cif_path_for(cif_directory, _fn0)
             if _p0 not in _seen_p:
                 _seen_p.add(_p0)
                 _paths.append(_p0)

@@ -135,6 +135,10 @@ def _reason_sentence(code, reason, site):
             'nitrogen (a framework linker, an organic cation, a cyanide or '
             'a carbide\'s C2 unit). Those covalent bonds are outside what '
             'bond valence sums describe, so nothing in it is assessed.',
+        'atoms_not_placed':
+            'The file names atoms it gives no position for, so the structure '
+            'is incomplete and nothing in it is assessed. The evidence names '
+            'them.',
         'no_position':
             f'{_a_site(site)} has no coordinates, so nothing can be computed '
             f'for it.',
@@ -159,6 +163,10 @@ def _reason_sentence(code, reason, site):
             f'The first coordination shell of {ion}{at} is split in a way '
             f'that suggests a misplaced atom, but the cause could not be '
             f'established.',
+        'split_shell_not_tested':
+            f'The first coordination shell of {ion}{at} is split in a way '
+            f'that can mean a misplaced atom, but Eir could not test that by '
+            f'moving it; the evidence says why.',
         'split_shell_not_diagnostic':
             f'The first coordination shell of {ion}{at} is split, but '
             f'nothing else was failing, so testing a shifted position could '
@@ -194,6 +202,35 @@ def _reason_sentence(code, reason, site):
             'ionic conductor often does. Read as positions never filled '
             'together, though the occupancies as refined sum to more than '
             'one; treat those occupancies with care.',
+        'bond_between_alternatives':
+            f'The shortest contact to {ion}{at} joins two partly filled '
+            f'positions that the model never fills together, so it is not a '
+            f'bond. The bond valence sum counts it all the same; treat the '
+            f'sum with care.',
+        'occupancies_slightly_over':
+            'Positions that share the same space hold slightly more than one '
+            'atom between them, by less than 5%, or a hydrogen is written at '
+            'another atom\u2019s position. The other atoms are where they '
+            'should be; the file needs putting right.',
+        'cations_close':
+            'Two cations are closer together than is usual in a sound '
+            'structure, though not so close that the distance alone rules it '
+            'out. Bonds between two metals, some borates and some disordered '
+            'models are like this, and so are some wrong coordinates.',
+        'anions_close':
+            'Two anions at the edge of a small cation\u2019s polyhedron are '
+            'closer together than is usual. Sound structures have such '
+            'edges, and so do structures with an atom out of place; the '
+            'distance cannot say which this is. Check their coordinates.',
+        'anions_close_part_filled':
+            'Two anions are closer together than their electron clouds allow, '
+            'but at least one of the positions is partly empty. A refined '
+            'position is an average, and the anion is likely to move when its '
+            'neighbour is there; treat the distances with care.',
+        'minority_contact_short':
+            f'A bond to {ion}{at} is shorter, by more than a tenth, than any '
+            f'yet measured for that ion, but the ion is a minority species at '
+            f'a position whose bonds its main species sets.',
         'no_bond_valence_parameters':
             f'There are no bond valence parameters for {ion}'
             + (f' bonded to {lig}' if lig else '')
@@ -229,8 +266,8 @@ def _reason_sentence(code, reason, site):
             f'{el or "this element"} (no charge, or ICSD\u2019s 0+), so Eir '
             f'summed it at the first of its usual valences that suits its role, '
             f'given in the evidence. A result built on a valence nobody stated can raise '
-            f'doubt but cannot certify a structure, so the entry is flagged. '
-            f'Give the oxidation states with --ox, or a config.json beside '
+            f'doubt but can neither certify nor condemn a structure, so the '
+            f'entry is flagged. Give the oxidation states with --ox, or a config.json beside '
             f'the file, for a full verdict.',
         'polyhedron_size_off_estimate':
             f'The bonds of {ion}{at} are, on average, further from the '
@@ -265,6 +302,15 @@ def _reason_sentence(code, reason, site):
             'S\u00b2\u207b, N\u00b3\u207b), not the unit, so the sums of '
             'the ions bonded to it are not assessed; nothing is said about '
             'whether the entry is right.',
+        'covalent_contact':
+            'Two atoms that Eir took as ions of the same sign are bonded to '
+            'each other (the evidence names them): an S\u2013S, P\u2013P or '
+            'B\u2013B bond, a halogen oxyanion whose file gives no charges, or '
+            'a metal bonded to nitrogen or sulfur. Eir\u2019s bond valence '
+            'parameters do not describe such a bond, so nothing here is '
+            'assessed and nothing is said about whether the entry is right. '
+            'If the file gives no charges, stating them with --ox may be '
+            'enough.',
         'coordination_compound':
             'The structure holds a carbonyl, nitrosyl, cyanide or nitro '
             'ligand bonded to a metal. Eir\u2019s model is ionic and has no '
@@ -449,7 +495,7 @@ def explain(result):
 
 # The screen each code reads, where one does.
 _CODE_SCREEN = {'G2': 'anion packing', 'G5': 'cation packing',
-                'M11': 'cation packing',
+                'M11': 'cation packing', 'M16': 'cation packing',
                 'G7': 'coordination',
                 'M8': 'bond-valence distance', 'G4': 'half-lattice shift',
                 'M7': 'half-lattice shift'}
