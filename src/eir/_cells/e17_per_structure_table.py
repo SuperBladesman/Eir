@@ -117,7 +117,6 @@ def build_structure_table(df):
               'occupancy_slip',                        # #102
               'covalent_contact',                      # #104
               'near_contact', 'near_contact_ions',     # #106
-              'polyhedron_edges',                      # #106
               'has_antisite_disorder', 'n_antisite_species', 'n_anion_sites',
               # the anion side, which the cation/anion diagnosis and its figure
               # both need and which was omitted from the first version of this
