@@ -5125,7 +5125,7 @@ def homopolar_units(st, anion_set, stated=None, cation_valences=None,
 #   * the file leaves room for it: one of the two is an element of
 #     COVALENT_MOST that is not stated at its highest valence. S(6+) has no
 #     electron left to bond with, so a sulfate's S beside another is still a
-#     clash; the S(5+) of a dithionate has one, the N(3+) of a nitrite bonds
+#     clash, and so are two S(2-) (COVALENT_LEAST); the S(5+) of a dithionate has one, the N(3+) of a nitrite bonds
 #     silver through its lone pair, and where the file states no charge, Eir,
 #     not the file, made the atom a cation. The same goes for Cl, Br or I
 #     beside O or F with no charge stated, which Eir made an anion.
@@ -5156,6 +5156,11 @@ COVALENT_MIN, COVALENT_MAX = 0.75, 1.10
 COVALENT_HALOGEN_MAX = 1.05
 COVALENT_MOST = {'B': 3, 'C': 4, 'N': 5, 'Si': 4, 'P': 5, 'S': 6, 'As': 5,
                  'Se': 6, 'Te': 6}
+# The charge at which each has a full octet, and so no electron to pair with an
+# atom like itself: S(2-) beside S(2-) at 2.25 A is a clash, where the file
+# says that is what they are.
+COVALENT_LEAST = {'C': -4, 'N': -3, 'Si': -4, 'P': -3, 'S': -2, 'As': -3,
+                  'Se': -2, 'Te': -2}
 _COVALENT_HALOGENS = frozenset({'Cl', 'Br', 'I'})
 _COVALENT_CONTACTS = {}     # str(cif path) -> {(label, label): distance}
 
@@ -5171,6 +5176,9 @@ def covalent_contact(el1, v1, el2, v2, d):
             return None
     r = gemmi.Element(el1).covalent_r + gemmi.Element(el2).covalent_r
     if not COVALENT_MIN * r <= d <= COVALENT_MAX * r:
+        return False
+    if all(q is not None and q <= COVALENT_LEAST.get(e, -99) + 1e-6
+           for e, q in ((el1, _q(v1)), (el2, _q(v2)))):
         return False
     for a, qa, b in ((el1, _q(v1), el2), (el2, _q(v2), el1)):
         if (a in _COVALENT_HALOGENS and b in ('O', 'F') and qa is None
