@@ -172,10 +172,12 @@ def summarise_dataset(dfq, save_to=None, gii_threshold=0.20,
     out(f"                           apart. Flagged below {ANION_ANION_MIN} A.")
     out("    cation-cation packing  the same for the cation sublattice.")
     out("                           Edge- and face-sharing polyhedra reach")
-    out(f"                           2.6-3.0 A and no closer; flagged below")
-    out(f"                           {CATION_CATION_MIN} A, or {MONOVALENT_PAIR_MIN} A "
-        f"between two")
-    out("                           monovalent cations (Li3N, Li2O).")
+    out(f"                           2.6-3.0 A; impossible below")
+    out(f"                           {CATION_CATION_HARD:.2f} A and flagged below "
+        f"{CATION_CATION_MIN:.2f} A.")
+    out("                           Two monovalent cations (Li3N, Li2O), and")
+    out("                           pairs of Li, Be and B, come closer and")
+    out("                           have lower limits.")
     out()
     out("  These are the EVIDENCE. The verdict that follows from them is the")
     out("  PGRM integrity tier, reported below and carried per structure in")
