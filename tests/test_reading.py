@@ -262,28 +262,36 @@ def test_close_anion_pairs_are_reported_as_complementary(tmp_path):
 
 
 def test_g2_on_an_overfull_pair_reports_the_forced_co_occupation(tmp_path):
-    # #94: 0.59 + 0.59 cannot be filled one at a time; at least 0.18 of
+    # #94: 0.69 + 0.69 cannot be filled one at a time; at least 0.38 of
     # cells must hold both, and the evidence says so. Reporting only: the
     # verdict is G2 with or without the extra text.
-    r = _split_oxygen(tmp_path, 0.59)
+    r = _split_oxygen(tmp_path, 0.69)
     assert r.code == 'G2'
     acp = str(r.structure['anion_close_pairs'])
     assert '1 not' in acp
     assert 'O1-O2 2.000 A' in acp
-    assert 'sum to 1.18' in acp and 'at least 0.18' in acp
+    assert 'sum to 1.38' in acp and 'at least 0.38' in acp
+    # #116: 0.59 + 0.59, together in 18% of cells, is flagged, not condemned
+    r = _split_oxygen(tmp_path, 0.59)
+    assert (r.tier, r.code) == ('FLAG', 'M11'), (r.code, r.evidence)
 
 
-def test_a_crushed_carbonate_is_still_caught(tmp_path):
+@pytest.mark.parametrize('angle, edge, tier', [
+    (90, 1.810, 'EXPUNGE'), (70, 1.468, 'FLAG')])    # 1.468 A: a peroxide's bond
+def test_a_crushed_carbonate_is_still_caught(tmp_path, angle, edge, tier):
     import math
     a, c0 = 8.0, 0.5
     o = [(c0 + 1.28 * math.cos(math.radians(t)) / a,
-          c0 + 1.28 * math.sin(math.radians(t)) / a) for t in (0, 70, 190)]
+          c0 + 1.28 * math.sin(math.radians(t)) / a) for t in (0, angle, 190)]
     sites = [('Ca1', 'Ca2+', 0.5, 0.5, 0.8, 1), ('C1', 'C4+', 0.5, 0.5, 0.5, 1)]
     sites += [(f'O{k + 1}', 'O2-', round(x, 5), round(y, 5), 0.5, 1) for k, (x, y) in enumerate(o)]
     r = run(tmp_path, cif('crushed', (a,) * 3 + (90,) * 3, 'P 1', sites,
                           [('Ca2+', 2), ('C4+', 4), ('O2-', -2)]))
-    assert float(r.structure['anion_anion_min']) == pytest.approx(1.468, abs=0.01)
-    assert r.tier == 'EXPUNGE'
+    if tier == 'EXPUNGE':
+        assert float(r.structure['anion_anion_min']) == pytest.approx(edge, abs=0.01)
+    else:
+        assert f'{edge:.3f} A' in str(r.structure['near_contact'])
+    assert r.tier == tier, (r.code, r.evidence)
 
 
 def li2o(a):
@@ -310,9 +318,10 @@ def test_li3n_is_not_expunged_for_its_li_li_contact(tmp_path):
 
 
 def test_lithium_closer_than_its_floor_is_still_caught(tmp_path):
+    # the Li-O bonds are as impossible, and G6 is asked first (#116)
     r = run(tmp_path, li2o(3.60))
-    assert r.code == 'G5'
-    assert 'Li1-Li1 1.800 A, floor 2.00 A' in r.evidence
+    assert r.tier == 'EXPUNGE' and r.code in ('G5', 'G6')
+    assert 'Li1-Li1 1.800 A, floor 2.00 A' in str(r.structure['cation_cation_contact'])
 
 
 def test_a_half_filled_nitrite_sums_its_oxygens_in_full(tmp_path):
@@ -369,9 +378,9 @@ def test_beside_a_full_position_the_pair_is_still_expunged(tmp_path):
 
 
 def test_a_shared_position_counts_everything_on_it(tmp_path):
-    # 2d shared by Na 0.40 and Ca 0.40: label by label 0.80, position by
-    # position 1.20 (ICSD 164286, Li and Fe on 8a and 16c, sums to 1.70)
-    r = run(tmp_path, p2(0.40, 0.40, [('Ca2', 'Ca2+', 0.66667, 0.33333, 0.25, 0.40)]))
+    # 2d shared by Na 0.45 and Ca 0.45: label by label 0.90, position by
+    # position 1.35 (ICSD 164286, Li and Fe on 8a and 16c, sums to 1.70)
+    r = run(tmp_path, p2(0.45, 0.45, [('Ca2', 'Ca2+', 0.66667, 0.33333, 0.25, 0.45)]))
     assert (r.tier, r.code) == ('EXPUNGE', 'G5')
     assert 'Na1-Ca2 1.634 A, floor 2.20 A' in r.evidence
 
@@ -508,7 +517,7 @@ def close_oxygens(o7):
     return cif('slip', (a,) * 3 + (90,) * 3, 'P 1', sites, [('Mg2+', 2), ('O2-', -2)])
 
 
-@pytest.mark.parametrize('o2, code', [(0.03, 'M11'), (0.10, 'G2')])
+@pytest.mark.parametrize('o2, code', [(0.03, 'M11'), (0.10, 'M11'), (0.35, 'G2')])
 def test_a_close_pair_over_filled_by_a_slip_is_flagged(tmp_path, o2, code):
     r = run(tmp_path, close_oxygens(o2))
     s = r.structure
@@ -517,7 +526,8 @@ def test_a_close_pair_over_filled_by_a_slip_is_flagged(tmp_path, o2, code):
         assert not str(s['occupancy_slip']).startswith('O1')
     else:
         assert (r.tier, r.code) == ('FLAG', 'M11'), (r.code, r.evidence)
-        assert '1.800 A apart, occupancies sum to 1.030' in str(s['occupancy_slip'])
+        assert (f'1.800 A apart, occupancies sum to {1 + o2:.3f}'
+                in str(s['occupancy_slip']))
 
 
 def k_and_water(k, w):
@@ -533,14 +543,17 @@ def k_and_water(k, w):
 
 
 def test_a_bond_between_alternatives_does_not_condemn(tmp_path):
-    # 0.35 and 0.60 can be filled one at a time (COD 4315582), 0.65 and 0.60
-    # cannot, and a K-O contact of 1.50 A that must sometimes be there is G6
+    # 0.35 and 0.60 can be filled one at a time (COD 4315582). 0.65 and 0.60
+    # cannot, but are together in as little as 25% of cells: flagged (#116).
+    # 0.75 and 0.60, 35%, are not excused: K-O at 1.50 A is under G1's floor
     r = run(tmp_path, k_and_water(0.35, 0.60), name='a.cif')
     assert (r.tier, r.code, r.reason) == (
         'FLAG', 'M11', 'bond_between_alternatives'), (r.code, r.evidence)
     assert 'K1-O7 1.500 A' in r.evidence
     r = run(tmp_path, k_and_water(0.65, 0.60), name='b.cif')
-    assert (r.tier, r.code) == ('EXPUNGE', 'G6'), (r.code, r.evidence)
+    assert r.tier not in ('EXPUNGE', 'ACCEPT'), (r.code, r.evidence)
+    r = run(tmp_path, k_and_water(0.75, 0.60), name='c.cif')
+    assert (r.tier, r.code) == ('EXPUNGE', 'G1'), (r.code, r.evidence)
 
 
 def test_a_minority_species_is_flagged_for_the_main_ones_bonds(tmp_path):
@@ -778,30 +791,33 @@ def test_an_anion_centred_site_gets_no_estimate():
     assert e.expected_bond_length('N', 0, 4, 'O') is None
 
 
-def test_g7_takes_the_higher_of_the_two_floors():
+def test_the_coordination_check_takes_the_higher_of_the_two_floors():
     # #72: Shannon lists Zr(4+) at CN 4, Gagne measured Zr(4+)-O from CN 6
     e = eir.engine
     row = {'element': 'Zr', 'valence': 4, 'cn': 4, 'cn_shannon_min': 4,
            'coords': '(0.75, 0.25, 0.75)', 'ligand_types': 'O', 'bvs': 0.823,
-           'bvs_percent_diff': -79.4, 'is_dominant_species': True, 'occupancy': 0.9}
+           'bvs_percent_diff': -79.4, 'is_dominant_species': True, 'occupancy': 0.9,
+           'bl_tier': 1.0}
     code, reason, evidence = e.classify_site(row, {'gii_recommended_value': 3.09})
-    assert (code, reason) == ('G7', 'coordination_incomplete'), (code, evidence)
+    assert (code, reason) == ('M17', 'coordination_incomplete'), (code, evidence)
     assert 'below the smallest measured (6)' in evidence
     assert e._measured_cn_min(dict(row, ligand_types='N,O')) is None
 
 
-def test_g7_floor_falls_back_and_keeps_the_tabulated_label():
+def test_the_coordination_floor_falls_back_and_keeps_the_tabulated_label():
     # #72: with no radius-file floor the measured one applies; where the
     # file's floor is as high as Gagne's, the evidence says "tabulated"
     e = eir.engine
     row = {'element': 'Zr', 'valence': 4, 'cn': 4, 'coords': '(0, 0, 0)',
            'ligand_types': 'O', 'bvs': 0.823, 'bvs_percent_diff': -79.4,
-           'is_dominant_species': True, 'occupancy': 1.0}
+           'is_dominant_species': True, 'occupancy': 1.0, 'bl_tier': 1.0}
     g = {'gii_recommended_value': 3.0}
-    code, _, ev = e.classify_site(dict(row, cn_shannon_min=float('nan')), g)
-    assert code == 'G7' and 'below the smallest measured (6)' in ev, ev
+    # with no radius at all the ion is not assessed first (R2)
+    assert e.classify_site(dict(row, cn_shannon_min=float('nan')), g)[0] == 'R2'
+    code, _, ev = e.classify_site(dict(row, cn_shannon_min=4), g)
+    assert code == 'M17' and 'below the smallest measured (6)' in ev, ev
     code, _, ev = e.classify_site(dict(row, cn_shannon_min=6), g)
-    assert code == 'G7' and 'below the smallest tabulated (6)' in ev, ev
+    assert code == 'M17' and 'below the smallest tabulated (6)' in ev, ev
     assert e._measured_cn_min(dict(row, valence=float('inf'))) is None
 
 

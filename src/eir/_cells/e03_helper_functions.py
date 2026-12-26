@@ -4237,8 +4237,21 @@ def monovalent(el, v):
 # nitride whose atoms the file puts wrongly, B-B 2.090 A (COD 1511242), falls
 # among the edge-sharers and is flagged, not expunged. Two monovalent cations
 # keep MONOVALENT_PAIR_MIN.
+#
+# #116: AND A PAIR AT THE LENGTH OF A BOND IS NOT IMPLAUSIBLE BELOW 2.20 A
+# EITHER. The Tc-Tc bond of Tc2Br8(3-) is 2.13 A (COD 7018203), the Co-N of a
+# hydrazine complex 2.17 A (7232129), a B-B bond in a boride 1.87 A (1511650).
+# So between two cations that can bond to each other, G5 condemns only below
+# METAL_BOND_RATIO of the sum of their covalent radii (COVALENT_MIN where both
+# are non-metals), and never above 2.20. An alkali or alkaline earth metal
+# makes no such bond, and a pair with one in it keeps the limits above.
 CATION_CATION_HARD = 2.20     # A, chosen; G5 below it, M16 up to 2.40
 CATION_PAIR_RATIO = 0.70      # chosen
+METAL_BOND_RATIO = 0.65       # chosen, #116: beyond the first transition row
+#     the shortest metal-metal bonds are the Mo-Mo quintuple ones, 2.02 A, 0.66
+#     of the sum (Tsai et al., J. Am. Chem. Soc., 2009). Those of Cr(I), 1.73 A
+#     and up, sit at 0.62, in compounds of organic ligands Eir does not assess
+S_BLOCK = frozenset({'Li', 'Na', 'K', 'Rb', 'Cs', 'Be', 'Mg', 'Ca', 'Sr', 'Ba'})
 LIGHT_PAIR_MIN = 2.25         # A, chosen; two B or Be sharing a corner
 LIGHT_PAIR_HARD = 2.05        # A, chosen; G5 below it
 LIGHT_CATIONS = frozenset({'Li', 'Be', 'B'})
@@ -4257,13 +4270,95 @@ def cation_hard_floor(el1, v1, el2, v2, d, filled=1.0):
     apart they are, filled the occupancy of the emptier position."""
     if monovalent(el1, v1) and monovalent(el2, v2):
         return MONOVALENT_PAIR_MIN
+    _r = gemmi.Element(el1).covalent_r + gemmi.Element(el2).covalent_r
+    if el1 not in S_BLOCK and el2 not in S_BLOCK:                    # #116
+        _least = _r * (COVALENT_MIN if el1 in COVALENT_MOST
+                       and el2 in COVALENT_MOST else METAL_BOND_RATIO)
+        if d >= _least:
+            return min(_least, CATION_CATION_HARD)
     if el1 in LIGHT_CATIONS and el2 in LIGHT_CATIONS:
         return LIGHT_PAIR_HARD
-    if (filled <= PART_FILLED_MAX + 1e-9
-            or d >= CATION_PAIR_RATIO * (gemmi.Element(el1).covalent_r
-                                         + gemmi.Element(el2).covalent_r)):
+    if filled <= PART_FILLED_MAX + 1e-9 or d >= CATION_PAIR_RATIO * _r:
         return CATION_CATION_HARD
     return CATION_CATION_MIN
+
+
+# #116: EXPUNGE IS FOR WHAT IS PHYSICALLY IMPLAUSIBLE (NRM, 26 December 2026).
+#
+# EXPUNGE says the atoms cannot be where the file puts them. The packing
+# gates said it of any pair under a limit that the model fills together at
+# all. Read one by one, 76 of the 289 expulsions left in two random samples of
+# 2,000 COD entries were wrong, and distance and occupancy tell most of them
+# apart:
+#
+#   * PAIRS THAT ARE RARELY TOGETHER. Two positions whose occupancies total
+#     1.10 hold both atoms in at least 10% of cells. That is within the error
+#     of refined occupancies, which are correlated with the displacement
+#     parameters, and it is how a file writes ordinary disorder. In the two
+#     samples, of the anion pairs totalling less than 1.30, 13 were wrong, 4
+#     sound and 5 undecided; of those from 1.30 to 1.95, 20 sound, 3 wrong
+#     and 11 undecided. So a gate condemns a pair only where the total is
+#     TOGETHER_MIN or more; below it the entry is FLAG (M11). One position
+#     that holds more than one atom's worth is another matter, whatever the
+#     excess: see OVERFILL_SLIP_MAX.
+#   * ANIONS AT 2.20 A OR MORE. The shortest edges of real polyhedra are 2.18
+#     to 2.25 A (POLYHEDRON_ANGLE_MIN), and from 2.20 to 2.35 A the full pairs
+#     read were 8 sound, 11 wrong and 10 undecided. ANION_ANION_HARD condemns
+#     two first-row anions below 2.20 A. Every larger anion keeps
+#     ANION_ANION_MIN, which is short for it already.
+#   * ANIONS AT THE LENGTH OF A BOND. O-O at 1.4 A is what a peroxide is. A
+#     file that writes it as two O(2-) has its charges wrong, or its atoms,
+#     and the distance cannot say which. HOMOPOLAR_WINDOWS gives the lengths,
+#     here BOND_WINDOW_MARGIN wider at both ends because a poorly refined
+#     peroxide is still one: uranyl peroxides in the samples run to 1.63 A.
+#     N-O is added, for the nitrogen of a nitrate or a nitrite that Eir took
+#     for a nitride: 1.24 A in nitrate, 1.40 to 1.47 A in a single bond. So
+#     are the N-N single bond of hydrazine, 1.45 A, and the P-P bond, 2.2 A,
+#     neither of which is a unit to HOMOPOLAR_WINDOWS. The six sound
+#     expulsions among the 15 pairs at 1.15 to 1.65 A become flags with the
+#     nine wrong ones: the distance does not tell them apart.
+#
+# Two atoms bonded to one and the same anion are as far apart as its bonds
+# put them (the O...O of a nitrate read as a nitride and three oxides is
+# 2.15 A), so they are flagged with it.
+#
+# A hydrogen condemns nothing (v2.0.46), so neither does a pair with one in
+# it: a silane's H...H and an ammonia's N-H were read as hydrides too close.
+# Nor does G1 on a bond to one, which is R8, covalent_contact.
+#
+# Such a pair is FLAG (M16) and says so. It is never passed.
+# These constants are CHOSEN, from the samples and the distances above.
+TOGETHER_MIN = 1.30                     # two positions' occupancies, total
+ANION_ANION_HARD = 2.20                 # A
+FIRST_ROW_ANIONS = frozenset({'N', 'O', 'F'})
+BOND_WINDOW_MARGIN = 0.05               # A
+NITROGEN_OXYGEN_BOND = (1.10, 1.50)     # A
+
+
+def _like_anion_bond(el):
+    """The lengths of a bond between two atoms of el, for anion_pair_verdict."""
+    if el == 'P':
+        return 2.10, ANION_ANION_MIN
+    if el not in HOMOPOLAR_WINDOWS:
+        return None
+    lo, hi = HOMOPOLAR_WINDOWS[el]
+    return (lo - BOND_WINDOW_MARGIN,
+            1.50 if el == 'N' else hi + BOND_WINDOW_MARGIN)
+
+
+def anion_pair_verdict(el1, el2, d):
+    """What the distance d alone says of two anions under ANION_ANION_MIN
+    that the model puts there together: 'implausible' (G2), 'bond' for the
+    length of a bond between them, or 'close'. See TOGETHER_MIN (#116)."""
+    if CATION_FLOOR_EXCLUDED_ELEMENTS & {el1, el2}:
+        return 'close'
+    bond = (_like_anion_bond(el1) if el1 == el2 else
+            NITROGEN_OXYGEN_BOND if {el1, el2} == {'N', 'O'} else None)
+    if bond and bond[0] <= d <= bond[1]:
+        return 'bond'
+    hard = (ANION_ANION_HARD if el1 in FIRST_ROW_ANIONS
+            and el2 in FIRST_ROW_ANIONS else ANION_ANION_MIN)
+    return 'implausible' if d < hard else 'close'
 
 
 # v2.0.46: MOBILE IONS ON PARTLY FILLED POSITIONS.
@@ -4467,7 +4562,10 @@ _ANION_CLOSE = {}
 _OCCUPANCY_SLIPS = {}
 # #102: str(cif path) -> {cation label: [shortest contact to an anion the
 # model must sometimes fill with it, or None; shortest contact of all; the
-# anion at that one; the two positions' occupancies]}. G6 judges the first.
+# anion at that one; the two positions' occupancies; shortest contact to an
+# anion the model puts beside it in 30% of cells or more, or None, and the
+# element of that anion (#116)]}.
+# G1 and G6 condemn on the last, and G6 flags on the first.
 _SHORTEST_COEXISTING = {}
 
 
@@ -4731,6 +4829,21 @@ CATION_ANION_ABSOLUTE_MIN = 1.20
 # entry with a 1.084 A bond EXPUNGE on G2. Disorder models at 0.70 to 0.995 A
 # stay on G1. Every other pair keeps CATION_ANION_ABSOLUTE_MIN.
 CATION_ANION_NO_MIN = 1.05
+# #116: ONE FLOOR FOR EVERY ION IS A LOW ONE FOR A LARGE ION.
+#
+# 1.20 A is near the shortest C-O bond. A full Ta 1.31 A from a full O, with a
+# bond valence sum of 31, passed it and was only FLAG (COD 1533463): no bond
+# lengths are measured for the Ta(4+) the file states, so G6 had nothing to
+# say either. G1 now also condemns a contact the model puts there in 30% of
+# cells or more (TOGETHER_MIN) at less than CATION_ANION_RATIO of
+# the sum of the two covalent radii (Cordero et al., Dalton Trans. (2008)
+# 2832), which needs no valence.
+#
+# CHOSEN, with room below the shortest real bonds. Those are the multiple
+# bonds of uranyl, at 0.64 to 0.69 of that sum in 4,000 random COD entries,
+# and of vanadyl and molybdenyl, from 0.69. At 0.60 the floor is 1.31 A for
+# V-O, 1.42 A for Ta-O, 1.57 A for U-O and 1.61 A for K-O.
+CATION_ANION_RATIO = 0.60
 
 # v2.0.47: THE MEASUREMENT-CONDITION LIMITS, NAMED (literals inside the
 # metadata reader until now; values unchanged). They decide
@@ -4778,6 +4891,22 @@ def contact_floor(a, b=None, ligands=None):
         if _l and set(_l) == {'O'}:
             return CATION_ANION_NO_MIN
     return CATION_ANION_ABSOLUTE_MIN
+
+
+def sized_contact_floor(a, ligands):
+    """#116: contact_floor, or CATION_ANION_RATIO of the covalent radii of a
+    and the smallest of its ligands where that is more. Used by G1 alone; the
+    sums and the index keep contact_floor."""
+    fl = contact_floor(a, ligands=ligands)
+    if not isinstance(ligands, (str, list, tuple, set, frozenset)):
+        return fl
+    _l = [str(x).strip() for x in (ligands.split(',') if isinstance(ligands, str)
+                                   else ligands)]
+    _r = [gemmi.Element(x).covalent_r for x in _l if x]
+    if not _r or {a, *_l} == {'N', 'O'}:
+        return fl
+    return max(fl, round(CATION_ANION_RATIO
+                         * (gemmi.Element(a).covalent_r + min(_r)), 3))
 
 # v2.0.46: A HALOGEN THE CIF STATES IS POSITIVE IS A CATION.
 #
@@ -5631,10 +5760,14 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                     _co = _ma[pocc0 + poccs[_ma] - 1.0 > _al + 1e-9]
                     _k = _ma[_np.argmin(d[_ma])]
                     _dc = float(d[_co].min()) if len(_co) else None
+                    _ft = _ma[pocc0 + poccs[_ma] >= TOGETHER_MIN - 1e-9]
+                    _kf = int(_ft[_np.argmin(d[_ft])]) if len(_ft) else None
+                    _df = None if _kf is None else float(d[_kf])     # #116
                     if (s.label not in _short
                             or float(d[_k]) < _short[s.label][1]):
                         _short[s.label] = [_dc, float(d[_k]), labs[_k],
-                                           pocc0, float(poccs[_k])]
+                                           pocc0, float(poccs[_k]), _df,
+                                           None if _kf is None else els[_kf]]
             same_class = (is_anion == el_is_anion)
             # #104: the atoms of its own class this one is bonded to
             _fl0 = ANION_ANION_MIN if el_is_anion else CATION_CATION_MIN
@@ -5723,6 +5856,33 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                                           else 'anions', dist, ANION_ANION_MIN,
                                           pocc0, float(poccs[idx]))
                         continue
+                    # #116: nor does a distance that is only short, or that
+                    # is a bond's, show that the atoms cannot be there
+                    _av = anion_pair_verdict(el, els[idx], dist)
+                    if _av == 'implausible' and any(
+                            anion_pair_verdict(el, els[_k], float(d[_k]))
+                            == anion_pair_verdict(els[_k], els[idx], float(
+                                _np.linalg.norm(P[_k] - P[idx]))) == 'bond'
+                            and dist > float(d[_k])
+                            for _k in m[is_anion[m] & (d[m] < dist)]):
+                        _av = 'close'     # both bonded to one atom: a nitrate
+                    if (_av != 'implausible' and pocc0 + float(poccs[idx])
+                            >= TOGETHER_MIN - 1e-9):
+                        _nk = tuple(sorted((s.label, labs[idx])))
+                        if _nk not in _near or dist < _near[_nk][1]:
+                            _near[_nk] = (
+                                'anions at a bond length' if _av == 'bond'
+                                else 'anions', dist, ANION_ANION_MIN,
+                                pocc0, float(poccs[idx]))
+                        continue
+                # #116: over-filled, but not together often enough to say
+                # that the file puts both there; said, and flagged (M11)
+                if (el_is_anion and dist < _floor and pocc0
+                        + float(poccs[idx]) < TOGETHER_MIN - 1e-9):
+                    _sk = tuple(sorted((s.label, labs[idx])))
+                    if _sk not in _slips or dist < _slips[_sk][0]:
+                        _slips[_sk] = (dist, pocc0 + float(poccs[idx]))
+                    continue
                 # v2.0.14: the bucket now asks the same question the filter
                 # asked, and asks it of the structure rather than of a list.
                 if el_is_anion:
@@ -5762,7 +5922,14 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                         _hf = cation_hard_floor(
                             el, v0, els[idx], vals[idx], dist,
                             min(pocc0, float(poccs[idx])))
-                        if dist >= _hf:
+                        # #116: too close, but rarely together: M11
+                        if (dist < _hf and pocc0 + float(poccs[idx])
+                                < TOGETHER_MIN - 1e-9):
+                            _sk = tuple(sorted((s.label, labs[idx])))
+                            if _sk not in _slips or dist < _slips[_sk][0]:
+                                _slips[_sk] = (dist, pocc0 + float(poccs[idx]))
+                            _hf = dist
+                        elif dist >= _hf:
                             _nk = tuple(sorted((s.label, labs[idx])))
                             if _nk not in _near or dist < _near[_nk][1]:
                                 _near[_nk] = ('cations', dist, _fl, pocc0,

@@ -44,8 +44,9 @@ TIERS = {
         'structure is right.'),
     'EXPUNGE': (
         'Cannot be right',
-        'The atoms cannot be where the file puts them. No bond valence '
-        'result from this file should be quoted.'),
+        'What the file describes is physically implausible: the atoms cannot '
+        'be where it puts them. No bond valence result from it should be '
+        'quoted.'),
 }
 
 FACETS = [('P', 'Parse', 'Can the file be read?'),
@@ -146,8 +147,22 @@ def _reason_sentence(code, reason, site):
             f'A contact to {ion}{at} is shorter than any chemical bond can '
             f'be.',
         'contact_below_measured_minimum':
-            f'A bond to {ion}{at} is shorter, by more than a tenth, than any '
+            f'A bond to {ion}{at} is shorter, by more than 15%, than any '
             f'yet measured for that ion in that coordination.',
+        'polyhedron_below_measured_size':
+            f'{_a_site(site)} has a polyhedron far too small for {el or "its ion"} '
+            f'at any valence: every bond counted, their mean is more than 15% '
+            f'shorter than the mean measured. The cell, a coordinate or the '
+            f'element is wrong.',
+        'contact_short_of_measured':
+            f'A bond to {ion}{at} is shorter, by 10 to 15%, than any yet '
+            f'measured for that ion in that coordination, or the model puts '
+            f'its two ends together in few cells. That is doubtful, not '
+            f'impossible.',
+        'contact_rarely_together':
+            f'A contact to {ion}{at} is shorter than any chemical bond can '
+            f'be, but the model fills both positions together in few cells, '
+            f'as the average of a disordered structure can.',
         'no_coordination_shell':
             f'{ion}{at} has no neighbours within the search radius, so it '
             f'has no coordination shell to assess.',
@@ -208,19 +223,26 @@ def _reason_sentence(code, reason, site):
             f'bond. The bond valence sum counts it all the same; treat the '
             f'sum with care.',
         'occupancies_slightly_over':
-            'Positions that share the same space hold slightly more than one '
-            'atom between them, by less than 5%, or a hydrogen is written at '
-            'another atom\u2019s position. The other atoms are where they '
-            'should be; the file needs putting right.',
+            'Positions that share the same space hold more than one atom '
+            'between them, by little enough (under 5% on one position, under '
+            '30% on two) to be a slip in the occupancies or ordinary '
+            'disorder, or a hydrogen is written at another atom’s position. '
+            'The occupancies need putting right before the sums are relied '
+            'on.',
+        'anions_at_bond_length':
+            'Two anions lie as far apart as two such atoms bonded to each '
+            'other: a peroxide, a disulfide or a nitrate the file does not '
+            'describe as one, or a misplaced atom. The distance cannot say '
+            'which.',
         'cations_close':
             'Two cations are closer together than is usual in a sound '
             'structure, though not so close that the distance alone rules it '
             'out. Bonds between two metals, some borates and some disordered '
             'models are like this, and so are some wrong coordinates.',
         'anions_close':
-            'Two anions at the edge of a small cation\u2019s polyhedron are '
-            'closer together than is usual. Sound structures have such '
-            'edges, and so do structures with an atom out of place; the '
+            'Two anions are closer together than is usual, as at the edge of '
+            'a small cation’s polyhedron. Sound structures have such '
+            'pairs, and so do structures with an atom out of place; the '
             'distance cannot say which this is. Check their coordinates.',
         'anions_close_part_filled':
             'Two anions are closer together than their electron clouds allow, '
@@ -496,7 +518,7 @@ def explain(result):
 # The screen each code reads, where one does.
 _CODE_SCREEN = {'G2': 'anion packing', 'G5': 'cation packing',
                 'M11': 'cation packing', 'M16': 'cation packing',
-                'G7': 'coordination',
+                'G7': 'coordination', 'M17': 'coordination',
                 'M8': 'bond-valence distance', 'G4': 'half-lattice shift',
                 'M7': 'half-lattice shift'}
 

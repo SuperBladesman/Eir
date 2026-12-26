@@ -80,6 +80,27 @@ PGRM_SUPPRESS = False
 # the sample by up to CN times. 50 stays; no verdict moves.
 MEASURED_MIN_RATIO = 0.90
 MEASURED_MIN_SAMPLE = 50
+# #116: BETWEEN SHORT AND IMPLAUSIBLE. In the two COD samples (TOGETHER_MIN,
+# CELL 1), the bonds 0.85 to 0.90 of the shortest measured were partly a
+# dopant's or a split position's and wrongly expunged; none below 0.85 was.
+# G6 now condemns below IMPLAUSIBLE_MIN_RATIO, 15% shorter than the shortest
+# bond ever measured for the ion, and from there to MEASURED_MIN_RATIO the
+# site is FLAG (M8, contact_short_of_measured). CHOSEN.
+IMPLAUSIBLE_MIN_RATIO = 0.85
+# ... AND WHERE EVERY BOND IS TOO SHORT. One bond at 0.85 to 0.90 of the
+# shortest measured may be an average's; six of them are a cell or a coordinate
+# that is wrong. MgO in a cell of 3.30 A for 4.21 A, half its volume, has a
+# shortest bond at 0.853 and would only be flagged. So G6 also condemns a site
+# whose MEAN bond is below IMPLAUSIBLE_MEAN_RATIO of the mean measured for the
+# element at that CN. The mean is the smallest over the element's valences, so
+# an As(5+) written as As(3+) is not condemned for its charge, and nothing is
+# said where a valence of the element has not been measured at that CN. The
+# site and its ligand positions must be full and the ligands of one kind, or
+# the mean is not one polyhedron's, and the entry not marked non-ambient.
+# CHOSEN: among the 4,040 full main sites of accepted entries in the two COD
+# samples the smallest ratio to the measured mean at the stated valence is
+# 0.897, and among 911 in the ICSD control set 0.938.
+IMPLAUSIBLE_MEAN_RATIO = 0.85
 
 # v2.0.36. THE POLYHEDRON IS THE WRONG SIZE FOR THE ION IN IT.
 #
@@ -193,6 +214,13 @@ PGRM_MIXED_VALENCE_TOL = 0.05
 # v2.0.50 (#72): the floor is no longer Shannon's alone but the larger of the
 # radius file's smallest CN and the smallest Gagne measured for the ion and
 # ligand (see G7 in classify_site).
+#
+# #116: AND IT NO LONGER EXPUNGES. G7 counts neighbours and sets a sum against
+# a valence. Neither says that an atom cannot be where the file puts it, and
+# of its 24 expulsions in two random COD samples 15 were wrong: a caesium
+# whose other neighbours are aurides or stannides, the nitrogen of an
+# ammonium. The same finding is now M17, coordination_incomplete, FLAG at
+# best, so nothing it caught is accepted.
 CN_DEFICIT_BVS_FRACTION = 0.50
 
 # #102: WHICH BOND G6 MAY JUDGE.
@@ -338,7 +366,8 @@ PGRM_TIER_MEANING = {
                            'quote gii_recommended_value',
     'FLAG': 'the deposited model is ambiguous',
     'NOT_ASSESSED': 'no reference data for at least one site',
-    'EXPUNGE': 'the atoms cannot be where the file says'}
+    'EXPUNGE': 'physically implausible: the atoms cannot be where the '
+               'file says'}
 
 def _pgrm_f(x, default=np.nan):
     try:
@@ -400,6 +429,23 @@ def _measured_cn_min(row):
     cns = [k[3] for k in bl if k[0] == row.get('element') and k[1] == v
            and k[2] == ligs[0]]
     return min(cns) if cns else None
+
+
+def _least_mean(row):
+    """#116: the smallest mean bond length measured for this element at the
+    site's CN and with its one ligand, over all its valences; None where one of
+    them has no measurement at that CN. See IMPLAUSIBLE_MEAN_RATIO."""
+    ligs, cn = _bl_ligands(row), _pgrm_f(row.get('cn'))
+    if len(ligs) != 1 or cn != cn:
+        return None
+    bl = db_manager.load_bond_lengths() or {}
+    at, every = {}, set()
+    for k, x in bl.items():
+        if k[0] == row.get('element') and k[2] == ligs[0]:
+            every.add(k[1])
+            if k[3] == int(cn):
+                at[k[1]] = _pgrm_f(x.get('mean'))
+    return min(at.values()) if at and set(at) == every else None
 
 
 def _bl_estimate(row):
@@ -493,11 +539,37 @@ def classify_site(row, struct):
     _at_assumed = None
 
     # ---- G : can the atoms be where it says? ----------------------------
-    if _pgrm_is_false(row.get('contact_above_floor')):
+    # #116: the shortest contact to an anion the model puts beside this site in
+    # at least 30% of cells (TOGETHER_MIN, CELL 1). Output from before #116 has
+    # no such column, and is judged on its shortest contact.
+    try:
+        _has_tog = 'min_bond_together' in row
+    except TypeError:
+        _has_tog = False
+    _tog = _pgrm_f(row.get('min_bond_together'), np.inf) if _has_tog else None
+    _rare = _to_h = None
+    if (_pgrm_is_false(row.get('contact_above_floor')) and _bl_ligands(row)
+            and set(_bl_ligands(row)) <= CATION_FLOOR_EXCLUDED_ELEMENTS):
+        _to_h = (f'{row.get("site_label") or row.get("element")}-H '
+                 f'{_pgrm_f(row.get("min_bond_length")):.3f} A: a covalent '
+                 f'bond, which no parameter describes')
+    elif _pgrm_is_false(row.get('contact_above_floor')):
         d = _pgrm_f(row.get('min_bond_length'))
-        return ('G1', 'contact_below_physical_floor',
-                f'shortest contact {d:.3f} A, floor '
-                f'{contact_floor(row.get("element"), ligands=row.get("ligand_types"))} A')
+        _cf = contact_floor(row.get("element"), ligands=row.get("ligand_types"))
+        _g1 = f'shortest contact {d:.3f} A, floor {_cf} A'
+        if _tog is None or _tog < _cf:
+            return ('G1', 'contact_below_physical_floor', _g1)
+        _rare = _g1
+    # ... and by the size of the two atoms, whatever the shell Eir gave it. N-O
+    # is left to the floor above: a nitrosyl's bond is often refined short.
+    _tto = row.get('min_bond_together_to')
+    if (_has_tog and np.isfinite(_tog) and _pgrm_has_value(_tto)
+            and _tto not in CATION_FLOOR_EXCLUDED_ELEMENTS
+            and {row.get('element'), _tto} != {'N', 'O'}):
+        _cf = sized_contact_floor(row.get("element"), _tto)
+        if _tog < _cf:
+            return ('G1', 'contact_below_physical_floor',
+                    f'shortest contact {_tog:.3f} A, floor {_cf} A')
     # v2.0.22 (4.1): the measured impossibility. G1 above says a contact is
     # not a bond on an absolute floor that needs no parameters and no table.
     # This says a contact is shorter than anything ever OBSERVED for this exact
@@ -511,7 +583,7 @@ def classify_site(row, struct):
     # the site's main species. Output from before #102 has no such column,
     # and is judged on its shortest contact.
     _untested = None                                                 # #110
-    _never = _minor = None
+    _never = _minor = _shortish = _few = None
     _alt = row.get('shortest_bond_alternative')
     _g6d = _pgrm_f(row.get('min_bond_length'))
     if (_blr == _blr and _blr < MEASURED_MIN_RATIO
@@ -531,11 +603,32 @@ def classify_site(row, struct):
         if _pgrm_is_false(row.get('is_dominant_species')):
             _minor = _g6                                             # #102
         elif not _assumed or row.get('element') in ONE_VALENCE_CATIONS:
-            return ('G6', 'contact_below_measured_minimum', _g6)
+            # #116: condemned only where the bond is implausibly short and
+            # the model puts both ends there often enough
+            if ((_g6d if _tog is None else _tog)
+                    / _pgrm_f(row.get('bl_expected_min'))
+                    < IMPLAUSIBLE_MIN_RATIO):
+                return ('G6', 'contact_below_measured_minimum', _g6)
+            _shortish = _g6
         else:
             _at_assumed = _g6                                        # #100
 
     cn = _pgrm_f(row.get('cn'))
+    # #116: every bond too short, whatever the valence
+    _mb = _pgrm_f(row.get('avg_bond_length'))
+    _full = _pgrm_f(row.get('cn_occupancy_weighted'))
+    if (_mb == _mb and cn == cn and cn > 0
+            and _full == _full and _full >= PGRM_FULL_OCC * cn
+            and _pgrm_f(row.get('occupancy'), 1.0) >= PGRM_FULL_OCC
+            and not _pgrm_is_false(row.get('is_dominant_species'))
+            and str(row.get('measurement_conditions') or 'unknown')
+            not in BOND_SIZE_NON_AMBIENT):
+        _lm = _least_mean(row)
+        if _lm and _mb < IMPLAUSIBLE_MEAN_RATIO * _lm:
+            return ('G6', 'polyhedron_below_measured_size',
+                    f'{row.get("element")} at CN {int(cn)}: mean bond '
+                    f'{_mb:.3f} A against a measured mean of {_lm:.3f} A, a '
+                    f'ratio of {_mb / _lm:.3f}')
     if cn == 0 or str(row.get('cn_fault')) == 'no_shell_found':
         return 'G3', 'no_coordination_shell', 'no neighbour within the search radius'
     if row.get('proposed_shift') not in (None, '') and pd.notna(row.get('proposed_shift')):
@@ -616,8 +709,9 @@ def classify_site(row, struct):
                f'sum {_pgrm_f(row.get("bvs")):.3f} for a valence of '
                f'{row.get("valence")} ({_bpd:+.0f}%)')
         if not _assumed:
-            return ('G7', 'coordination_incomplete', _g7)
-        _at_assumed = _g7                                            # #100
+            _few = _g7                                               # #116
+        else:
+            _at_assumed = _g7                                        # #100
 
     # ORDER WITHIN G. The packing floors are asked LAST, after the tested
     # origin hypothesis, because a supported shift EXPLAINS them.
@@ -676,6 +770,8 @@ def classify_site(row, struct):
     _cvl = struct.get('covalent_contact')
     if _pgrm_has_value(_cvl):
         return ('R8', 'covalent_contact', str(_cvl).strip())
+    if _to_h:
+        return ('R8', 'covalent_contact', _to_h)                     # #116
     if row.get('bvs') is None or _pgrm_f(row.get('bvs')) != _pgrm_f(row.get('bvs')):
         # v2.0.51 (#67): no valence stated and none to assume (an element
         # with no usual valence in Data/common_oxidation_states.json: Np, Pu,
@@ -737,7 +833,9 @@ def classify_site(row, struct):
     if _rv != _rv:
         return ('R4', 'no_index',
                 str(struct.get('gii_recommended') or 'the recommended index')
-                + ' has no value for this structure')
+                + ' has no value for this structure'
+                + (f': {_rare}, and the model fills both positions in less '
+                   f'than 30% of cells' if _rare else ''))
 
     # v2.0.47: R6. CELL 7 could not rebuild this structure's index from its
     # own site table (_index_check_failed), so the exported index and the
@@ -777,6 +875,13 @@ def classify_site(row, struct):
                 + (f'; that valence, or its role as a cation, does not fit '
                    f'its surroundings: {_at_assumed}' if _at_assumed else ''))
 
+    # #116: what G6 and G7 used to condemn and no longer do, first among the
+    # M codes: each says which site and how far out it is
+    if _shortish:
+        return ('M8', 'contact_short_of_measured', _shortish)
+    if _few:
+        return ('M17', 'coordination_incomplete', _few)
+
     # v2.0.46: mobile ions on partly filled positions closer than their
     # floor, read as never filled together; see mobile_pair in CELL 1.
     if _mobile:
@@ -802,6 +907,11 @@ def classify_site(row, struct):
         return ('M11', 'bond_between_alternatives',
                 _never + '; the model never fills both, so this is not a '
                 'bond, though the sum counts it')
+    # #116: G1's contact, between positions rarely filled together
+    if _rare:
+        return ('M11', 'contact_rarely_together',
+                _rare + '; the model fills both positions in less than 30% '
+                'of cells')
     # #102: positions over-filled by less than a gate condemns on
     _slip = struct.get('occupancy_slip')
     if _pgrm_has_value(_slip):
@@ -815,6 +925,9 @@ def classify_site(row, struct):
                 str(struct.get('near_contact_ions')).split(';')]
         if 'cations' in _nri:
             return ('M16', 'cations_close', str(_nrc).strip())
+        if 'anions at a bond length' in _nri:                        # #116
+            return ('M16', 'anions_at_bond_length', str(_nrc).strip()
+                    + '; as far apart as two such atoms bonded to each other')
         if 'anions' in _nri:
             return ('M16', 'anions_close', str(_nrc).strip())
         return ('M11', 'anions_close_part_filled',
@@ -1102,7 +1215,7 @@ def classify_pgrm(df):
                   'G1': 2,      # this contact, at this site, is impossible
                   'G6': 3,      # shorter than anything measured for this ion
                   'G3': 4,      # this site has no shell at all
-                  'G7': 5,      # this site's shell is missing bonds
+                  'G7': 5,      # output from before #116; now M17
                   'G5': 6,      # the cation sublattice is too close somewhere
                   'G2': 7,      # the anion sublattice is too close somewhere
                   # v2.0.37: R4 ranks below R1-R3, which say WHY.
@@ -1131,9 +1244,11 @@ def classify_pgrm(df):
                   # estimate; M13, a caveat, after M12 and before M3/M2.
                   # v2.0.51 (#67): M15, a caveat, directly above M13.
                   # #106: M16 directly below M11, for the same reason.
-                  'M5': 16, 'M8': 17, 'M11': 18, 'M16': 19, 'M10': 20,
-                  'M14': 21, 'M7': 22, 'M4': 23, 'M1': 24, 'M6': 25,
-                  'M12': 26, 'M15': 27, 'M13': 28, 'M3': 29, 'M2': 30,
+                  # #116: M17 between M16 and M10; it says WHERE too.
+                  'M5': 16, 'M8': 17, 'M11': 18, 'M16': 19, 'M17': 20,
+                  'M10': 21, 'M14': 22, 'M7': 23, 'M4': 24, 'M1': 25,
+                  'M6': 26, 'M12': 27, 'M15': 28, 'M13': 29, 'M3': 30,
+                  'M2': 31,
                   '-': 99}
     # v2.0.47: among sites failing the same contact gate, the headline
     # evidence is the worst site's on the measure that gate judges, not the
@@ -1204,24 +1319,28 @@ def VALIDATE_GATES(verbose=True):
         print('EIR GATE TESTS')
         print('=' * 70)
 
-    # G7. The identity-only SrTiO3: Ti at CN 2, summing to 1.354 for a
-    # valence of 4. The same row as a minority species must not fire, nor
+    # M17 (G7 until #116). The identity-only SrTiO3: Ti at CN 2, summing to
+    # 1.354 for a valence of 4. It is doubt about the model, not a position no
+    # atom can hold, so FLAG. The same row as a minority species must not fire, nor
     # Ni(3+) at an untabulated CN 4 with a sound sum (the sulfide spinel).
     _row = {'coords': '(0.0, 0.0, 0.0)', 'element': 'Ti', 'valence': 4,
             'cn': 2, 'cn_shannon_min': 4, 'bvs': 1.354,
             'bvs_percent_diff': -66.2, 'is_dominant_species': True,
             'ligand_types': 'O'}
-    _c = classify_site(_row, {})
-    report('1. G7: a dominant site missing bonds is expunged',
-           _c[0] == 'G7', f'Ti(4) at CN 2, -66%: {_c[0]} ({_c[2]})')
-    _cm = classify_site(dict(_row, is_dominant_species=False), {})
-    report('2. G7 leaves a minority species to the other gates',
-           _cm[0] != 'G7', f'as a minority species: {_cm[0]}')
-    _cn = classify_site(dict(_row, element='Ni', valence=3, cn=4,
+    _row1 = dict(_row, bl_tier=1.0)
+    _g1 = {'gii_recommended_value': 1.0}
+    _c = classify_site(_row1, _g1)
+    report('1. M17: a dominant site missing bonds is flagged',
+           _c[:2] == ('M17', 'coordination_incomplete'),
+           f'Ti(4) at CN 2, -66%: {_c[0]} ({_c[2]})')
+    _cm = classify_site(dict(_row1, is_dominant_species=False), _g1)
+    report('2. M17 leaves a minority species to the other codes',
+           _cm[0] != 'M17', f'as a minority species: {_cm[0]}')
+    _cn = classify_site(dict(_row1, element='Ni', valence=3, cn=4,
                              cn_shannon_min=6, bvs=2.882,
-                             bvs_percent_diff=-3.9), {})
-    report('3. G7 does not fire on an untabulated CN with a sound sum',
-           _cn[0] != 'G7', f'Ni(3) at CN 4, -4%: {_cn[0]}')
+                             bvs_percent_diff=-3.9), _g1)
+    report('3. M17 does not fire on an untabulated CN with a sound sum',
+           _cn[0] != 'M17', f'Ni(3) at CN 4, -4%: {_cn[0]}')
 
     # R1 for a sum that leaves out a co-located species (Ho-H has no
     # parameters; the hydride shares 8c with O in HoHO).
@@ -1276,7 +1395,8 @@ def VALIDATE_GATES(verbose=True):
     report('6. R5 does not take a nitrate for a ligand',
            _ev5['nitrate'] == [], f"NaNO3: {_ev5['nitrate']}")
 
-    # v2.0.47. The N-O floor, and only for N-O.
+    # v2.0.47. The N-O floor, and only for N-O. G1's own floor rises with
+    # the size of the ions (#116): Dy-O 1.548 A.
     _fl7 = (contact_floor('N', 'O'), contact_floor('O', 'N'),
             contact_floor('N', ligands='O'), contact_floor('N', ligands='O,F'),
             contact_floor('C', 'O'), contact_floor('Dy', ligands='O'),
@@ -1285,11 +1405,15 @@ def VALIDATE_GATES(verbose=True):
                          'valence': 5, 'min_bond_length': 0.98,
                          'ligand_types': 'O', 'contact_above_floor': False},
                         {})
-    report('7. G1: N-O has its own floor, every other pair 1.20 A',
+    report('7. G1: N-O has its own floor, others 1.20 A or more by size',
            _fl7 == (CATION_ANION_NO_MIN, CATION_ANION_NO_MIN,
                     CATION_ANION_NO_MIN, CATION_ANION_ABSOLUTE_MIN,
                     CATION_ANION_ABSOLUTE_MIN, CATION_ANION_ABSOLUTE_MIN,
                     CATION_ANION_ABSOLUTE_MIN)
+           and sized_contact_floor('Dy', 'O') == 1.548
+           and sized_contact_floor('Dy', 'S,O') == 1.548
+           and sized_contact_floor('N', 'O') == CATION_ANION_NO_MIN
+           and sized_contact_floor('C', 'O') == CATION_ANION_ABSOLUTE_MIN
            and _g7[0] == 'G1' and str(CATION_ANION_NO_MIN) in _g7[2],
            f'floors {_fl7}; N-O at 0.98 A: {_g7[0]} ({_g7[2]})')
 
@@ -1471,18 +1595,18 @@ def VALIDATE_GATES(verbose=True):
            f'nitrite at -17.9%: {_c18[0]}; at -24.4%: {_s18[0]}; on 5.3%: '
            f'{_t18[0]}; no band: {_o18[0]}')
 
-    # v2.0.50 (#72). G7's floor is the larger of the radius file's and
+    # v2.0.50 (#72). M17's floor is the larger of the radius file's and
     # Gagne's: Shannon lists Zr(4+) at CN 4, Gagne measured Zr(4+)-O from
     # CN 6, so a dominant Zr at CN 4 summing to -79% has lost bonds; at -30%
     # it has not (the sum decides, as before).
     _z19 = dict(_row, element='Zr', valence=4, cn=4, cn_shannon_min=4,
                 ligand_types='O', bvs=0.823, bvs_percent_diff=-79.4,
-                is_dominant_species=True, occupancy=0.9)
+                is_dominant_species=True, occupancy=0.9, bl_tier=1.0)
     _c19 = classify_site(_z19, _g15)
     _d19 = classify_site(dict(_z19, bvs=2.8, bvs_percent_diff=-30.0), _g15)
-    report('19. G7: the floor is the larger of the tabulated and the measured',
-           _c19[0] == 'G7' and 'below the smallest measured (6)' in str(_c19[2])
-           and _d19[0] != 'G7',
+    report('19. M17: the floor is the larger of the tabulated and the measured',
+           _c19[0] == 'M17' and 'below the smallest measured (6)' in str(_c19[2])
+           and _d19[0] != 'M17',
            f'Zr(4) at CN 4, -79%: {_c19[0]} ({_c19[2]}); at -30%: {_d19[0]}')
 
     # v2.0.51 (#67). A site summed at a valence Eir assumed is FLAG at best,
@@ -1503,8 +1627,8 @@ def VALIDATE_GATES(verbose=True):
            f'Zn assumed +2: {_c20[0]} ({_c20[2]}); formula: {_q20[2]}; '
            f'stated: {_u20[0]}; none to assume: {_n20[1]}')
 
-    # #100. Neither G6 nor G7 condemns at a valence Eir assumed; M15 carries
-    # what they would have said. At a stated valence both stand, and G6
+    # #100. G6 does not condemn at a valence Eir assumed, nor does M17 speak;
+    # M15 carries what they would have said. At a stated valence both stand, and G6
     # stands at an assumed one for an ion that has no other (K, Ca).
     _s21 = dict(_e15, bl_tier=1, bl_n_polyhedra=200, bl_expected_min=1.90,
                 min_bond_length=1.60, bl_ratio_min=0.842)
@@ -1514,12 +1638,47 @@ def VALIDATE_GATES(verbose=True):
     _r21 = [_at(_s21, 'database'), _at(_s21, 'cif_per_atom'),
             _at(_s21, 'database', element='K', valence=1, bvs_valence=1),
             _at(_g21, 'database'), _at(_g21, 'cif_per_atom')]
-    report('21. G6, G7: an assumed valence does not condemn; a stated one does',
-           [r[0] for r in _r21] == ['M15', 'G6', 'G6', 'M15', 'G7']
+    report('21. G6, M17: an assumed valence is M15; a stated one is judged',
+           [r[0] for r in _r21] == ['M15', 'G6', 'G6', 'M15', 'M17']
            and 'a ratio of 0.842' in _r21[0][2]
            and 'below the smallest measured (6)' in _r21[3][2],
            f'G6: Zn assumed {_r21[0][0]}, stated {_r21[1][0]}, K assumed '
-           f'{_r21[2][0]}; G7: Zr assumed {_r21[3][0]}, stated {_r21[4][0]}')
+           f'{_r21[2][0]}; M17: Zr assumed {_r21[3][0]}, stated {_r21[4][0]}')
+
+    # #116. EXPUNGE is for the physically implausible. A bond 13% shorter than
+    # the shortest measured is M8, and so is one at 16% whose ends the model
+    # seldom puts together; a contact under G1's floor between two such
+    # positions is M11. Together in 30% of cells or more, G6 and G1 stand.
+    _b22 = dict(_s21, bvs_valence_source='cif_per_atom')
+    _r22 = [classify_site(dict(_b22, **k), _g15) for k in (
+        dict(min_bond_length=1.65, bl_ratio_min=0.868, min_bond_together=1.65),
+        dict(min_bond_together=2.30), dict(min_bond_together=1.60),
+        dict(min_bond_length=1.0, contact_above_floor=False,
+             min_bond_together=2.30, bl_ratio_min=1.2),
+        dict(min_bond_length=1.0, contact_above_floor=False,
+             min_bond_together=1.0))]
+    _p22 = [anion_pair_verdict(*q) for q in (
+        ('O', 'O', 1.05), ('O', 'O', 1.47), ('O', 'O', 1.63),
+        ('O', 'O', 1.80), ('O', 'F', 2.25), ('N', 'O', 1.24),
+        ('S', 'S', 2.05), ('Cl', 'Cl', 2.25), ('H', 'H', 1.6))]
+    report('22. G1, G2, G6 condemn only the physically implausible',
+           [r[0] for r in _r22] == ['M8', 'M8', 'G6', 'M11', 'G1']
+           and _p22 == ['implausible', 'bond', 'bond', 'implausible',
+                        'close', 'bond', 'bond', 'implausible', 'close'],
+           f'{[r[:2] for r in _r22]}; anion pairs {_p22}')
+
+    # ... and a whole polyhedron 15% too small is implausible at any valence:
+    # MgO in half its volume, but not AsO4(3-) written As(3+), nor a mean over
+    # half-filled ligand positions, nor an entry under pressure
+    _w22 = dict(_row1, element='Mg', valence=2, cn=6, cn_occupancy_weighted=6.0,
+                occupancy=1.0, avg_bond_length=1.65, min_bond_length=1.65)
+    _m22 = [classify_site(dict(_w22, **k), _g1)[1] for k in (
+        {}, {'cn_occupancy_weighted': 3.0}, {'measurement_conditions': 'high_P'},
+        {'element': 'As', 'valence': 3, 'cn': 4, 'cn_occupancy_weighted': 4.0,
+         'avg_bond_length': 1.69})]
+    report('23. G6: a polyhedron far below its measured size',
+           [r == 'polyhedron_below_measured_size' for r in _m22]
+           == [True, False, False, False], f'{_m22}')
 
     ok = all(results)
     if verbose:
@@ -2019,20 +2178,28 @@ def VALIDATE_PARSING(verbose=True):
     _case(31, 'G1: N and O positions of two orientations, 0.53 A apart, are alternatives', _t31)
 
     def _t32():
-        # a CO3 group crushed to an O-C-O angle of 70 degrees, from ordinary
-        # 1.28 A bonds: the edge, 1.47 A, is no longer excused
+        # a CO3 group crushed to an O-C-O angle of 90 degrees, from ordinary
+        # 1.28 A bonds: the edge, 1.81 A, is not excused; at 70 degrees it is
+        # 1.47 A, a peroxide's bond, and is flagged instead (#116)
+        aa, _n = _crushed(90.0)
+        ab, nb = _crushed(70.0)
+        return (aa is not None and abs(aa - 1.810) < 0.01
+                and (ab is None or ab >= ANION_ANION_MIN)
+                and 'anions at a bond length' in nb), \
+            f'anion_anion_min {aa}; at 70 degrees {ab}, near contact: {nb}'
+
+    def _crushed(_deg):
         import math as _m
         a = 8.0
         c0 = (0.5, 0.5, 0.5)
-        ang = [0.0, _m.radians(70.0), _m.radians(190.0)]
+        ang = [0.0, _m.radians(_deg), _m.radians(190.0)]
         o = [(c0[0] + 1.28 * _m.cos(t) / a, c0[1] + 1.28 * _m.sin(t) / a, 0.5) for t in ang]
         sites = [('Ca1', 'Ca2+', 0.5, 0.5, 0.8, 1), ('C1', 'C4+', 0.5, 0.5, 0.5, 1)]
         sites += [(f'O{k + 1}', 'O2-', round(x, 5), round(y, 5), z, 1) for k, (x, y, z) in enumerate(o)]
         r = _parsing_run(_parsing_cif('crushed', a, 'P 1', sites,
                                       loop=[('Ca2+', 2), ('C4+', 4), ('O2-', -2)]))
-        aa = r.get('anion_anion_min')
-        return (aa is not None and aa < ANION_ANION_MIN), f'anion_anion_min {aa}'
-    _case(32, 'a carbonate crushed to 70 degrees: its 1.47 A edge is a contact again', _t32)
+        return r.get('anion_anion_min'), str(r.get('near_contact_ions'))
+    _case(32, 'a carbonate crushed to 90 degrees: its 1.81 A edge is a contact', _t32)
 
     # ---- v2.0.46: the floor for two monovalent cations; polyanion limits;
     # ---- a ligand weighted given its centre -------------------------------
@@ -2142,13 +2309,13 @@ def VALIDATE_PARSING(verbose=True):
     _case(39, 'beside a full Na position the pair is filled together: G5, not M11', _t39)
 
     def _t40():
-        # 2d shared by Na 0.40 and Ca 0.40: label by label every pair sums
-        # to 0.80, position by position 1.20
-        r = _parsing_run(_p2(0.40, 0.40, [('Ca2', 'Ca2+', 0.66667, 0.33333, 0.25, 0.40)]))
+        # 2d shared by Na 0.45 and Ca 0.45: label by label every pair sums
+        # to less than 1, position by position to 1.35
+        r = _parsing_run(_p2(0.45, 0.45, [('Ca2', 'Ca2+', 0.66667, 0.33333, 0.25, 0.45)]))
         c = str(r.get('cation_cation_contact'))
         return (r.get('cation_packing_plausible') is False
                 and r.get('cation_contact_partly_occupied') is False and 'Ca2' in c),             f"plausible {r.get('cation_packing_plausible')}; mobile {r.get('cation_contact_partly_occupied')}: {c}"
-    _case(40, 'a shared position counts all it holds: Na 0.40 beside Na and Ca 0.40 each', _t40)
+    _case(40, 'a shared position counts all it holds: Na 0.45 beside Na and Ca 0.45 each', _t40)
 
     # ---- v2.0.49: labels written at one position (#49) ---------------------
     def _mgo(sites):
