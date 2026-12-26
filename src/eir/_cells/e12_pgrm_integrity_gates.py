@@ -799,6 +799,27 @@ def classify_site(row, struct):
     if _pgrm_has_value(_slip):
         return ('M11', 'occupancies_slightly_over', str(_slip).strip())
 
+    # #106: closer than sound structures usually are, but not so close that
+    # the distance alone condemns
+    _nrc = struct.get('near_contact')
+    if _pgrm_has_value(_nrc):
+        _nri = [x.strip() for x in
+                str(struct.get('near_contact_ions')).split(';')]
+        if 'cations' in _nri:
+            return ('M16', 'cations_close', str(_nrc).strip())
+        if 'anions' in _nri:
+            return ('M16', 'anions_close', str(_nrc).strip())
+        return ('M11', 'anions_close_part_filled',
+                str(_nrc).strip() + '; the average of a disordered pair')
+    # ... and an edge set aside for its angle, where the sums do not bear the
+    # structure out (POLYHEDRON_GII_MAX, CELL 1)
+    _pye = struct.get('polyhedron_edges')
+    _gvl = _pgrm_f(struct.get('gii_recommended_value'))
+    if _pgrm_has_value(_pye) and _gvl == _gvl and _gvl > POLYHEDRON_GII_MAX:
+        return ('M16', 'anions_close',
+                f'{str(_pye).strip()}, limit {_PGRM_ANION_FLOOR} A; an '
+                f'ordinary angle, but the GII is {_gvl:.2f}')
+
     # v2.0.22 (4.1): the bond-valence distance screen, as an M FLAG.
     #
     # Not a G gate. As a G it condemns everything it flags, not just what is
@@ -1109,9 +1130,11 @@ def classify_pgrm(df):
                   # v2.0.50: M14 below M10, which it mirrors for an
                   # estimate; M13, a caveat, after M12 and before M3/M2.
                   # v2.0.51 (#67): M15, a caveat, directly above M13.
-                  'M5': 16, 'M8': 17, 'M11': 18, 'M10': 19, 'M14': 20,
-                  'M7': 21, 'M4': 22, 'M1': 23, 'M6': 24, 'M12': 25,
-                  'M15': 26, 'M13': 27, 'M3': 28, 'M2': 29, '-': 99}
+                  # #106: M16 directly below M11, for the same reason.
+                  'M5': 16, 'M8': 17, 'M11': 18, 'M16': 19, 'M10': 20,
+                  'M14': 21, 'M7': 22, 'M4': 23, 'M1': 24, 'M6': 25,
+                  'M12': 26, 'M15': 27, 'M13': 28, 'M3': 29, 'M2': 30,
+                  '-': 99}
     # v2.0.47: among sites failing the same contact gate, the headline
     # evidence is the worst site's on the measure that gate judges, not the
     # last row's: the shortest contact for G1, the lowest ratio to the

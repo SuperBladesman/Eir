@@ -6,6 +6,14 @@ Every surviving version of Eir, newest first, with UK dates. Each released versi
 
 ### Unreleased
 
+**The packing gates judge close pairs by more than one distance (#106).** G2 condemned any two anions under 2.35 Å and G5 any two cations under 2.40 Å, and sound structures come closer than both: the edges of an AsF₆⁻ ion or of edge-sharing AlO₅ and NbO₆ polyhedra, the boron atoms of ordinary borates, bonds between metals.
+
+- **Cations.** G5 condemns below 2.20 Å (`CATION_CATION_HARD`), or 2.05 Å between two of Li, Be and B. From there to 2.40 Å (2.25 Å for the light pairs) the entry is FLAG under a new code, M16, `cations_close`. Two monovalent cations keep their single limit of 2.00 Å.
+- **Anions.** An O–O, F–F or O–F pair under 2.35 Å is judged by its angle at the small cation that holds it, against the angles measured in 1,056 structures Eir accepts (`POLYHEDRON_ANGLE_MIN`): ordinary, set aside; rare, FLAG (M16, `anions_close`); outside anything measured, EXPUNGE. An edge two small cations share may be tighter (Pauling's third rule). A cation whose bonds are themselves too short holds nothing, so a cell that is too small is not excused by its angles. Where an edge is set aside and the GII is over 0.5 v.u., the entry is FLAG (M16). The F–F of a bifluoride ion is set aside too.
+- **Disorder.** An anion pair at 2.20 to 2.35 Å where one position is at least a tenth empty is FLAG (M11, `anions_close_part_filled`): a refined position is an average.
+
+New columns: `near_contact`, `near_contact_ions` and `polyhedron_edges`. Of the 291 random COD entries that were EXPUNGE before #100, 52 more now are not. Read by hand, 45 had been expunged wrongly, five could not be decided, and two were sound expulsions that are now flags (1511242, 6000107). Ten are accepted, all of them sound: nine borates and CuNb₃O₈.
+
 **A covalent bond between two ions of like sign is no longer read as a clash (#104).** The packing floors are for ions that repel, and G5 and G2 also applied them to atoms bonded to each other: the S–S of a dithionate, the P–P of a hypodiphosphate, the B–B of a borane, a metal and the N of an oxynitride whose file gives no charges, and the Cl–O bonds of a perchlorate whose Cl Eir took as chloride. A contact below its floor at 0.75 to 1.10 times the sum of the covalent radii (Cordero *et al.*, 2008, as gemmi carries them) is now a bond (up to 1.05 times for a halogen beside O or F), and the structure NOT_ASSESSED (R8, `covalent_contact`), unless the file states the highest valence for the atom that would bond. Metal–metal contacts are judged as before. This takes up the first item of #45. Of the 291 random COD entries that were EXPUNGE before #100, 36 more now are not, all of them NOT_ASSESSED: read by hand, 35 had been expunged wrongly and one could not be decided.
 
 **Ordinary disorder is no longer read as a clash (#102).** Three rules, each leaving the entry FLAG at best:

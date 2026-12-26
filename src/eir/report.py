@@ -337,7 +337,7 @@ def _quote_section(result, x):
 def _screens_section(result):
     e = _engine()
     aa_floor = getattr(e, 'ANION_ANION_MIN', 2.35)
-    cc_floor = getattr(e, 'CATION_CATION_MIN', 2.40)
+    cc_floor = getattr(e, 'CATION_CATION_HARD', 2.20)
 
     def state(v):
         b = _bool(v)

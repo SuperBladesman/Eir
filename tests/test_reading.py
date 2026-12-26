@@ -373,7 +373,7 @@ def test_a_shared_position_counts_everything_on_it(tmp_path):
     # position 1.20 (ICSD 164286, Li and Fe on 8a and 16c, sums to 1.70)
     r = run(tmp_path, p2(0.40, 0.40, [('Ca2', 'Ca2+', 0.66667, 0.33333, 0.25, 0.40)]))
     assert (r.tier, r.code) == ('EXPUNGE', 'G5')
-    assert 'Na1-Ca2 1.634 A, floor 2.40 A' in r.evidence
+    assert 'Na1-Ca2 1.634 A, floor 2.20 A' in r.evidence
 
 
 def test_a_template_with_no_atoms_says_so(tmp_path):

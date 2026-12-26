@@ -4149,11 +4149,58 @@ def monovalent(el, v):
         return False
 
 
+# #106: ONE LIMIT CANNOT BOTH CONDEMN AND CLEAR.
+#
+# Between 2.20 and 2.40 A real contacts and faults overlap. Of 1,967 random
+# carbon-free COD entries, 22 were EXPUNGE for a cation pair in that range.
+# Read by hand, 21 were expunged wrongly: 13 B-B, B-Li and Be-Be pairs of
+# borates among them, metal pairs in a lithium titanium nitride (Ti-Ti
+# 2.380), a nitridochromate (Cr-Cr 2.257) and a telluride (Fe-Fe 2.295), and
+# two disordered models. The one fault is a sulfate with S-S at 2.353
+# (6000107). In the ICSD the metal-metal bonds of Re2 and Ru2 sulfates and
+# phosphates sit there too, at 2.21 to 2.31 A.
+#
+# So the limit that condemns (G5) is CATION_CATION_HARD, which keeps every
+# shifted perovskite the 2.40 was set for (1.91 to 2.16 A, above), and from
+# there to CATION_CATION_MIN the entry is FLAG (M16) and says which pair.
+# CATION_CATION_HARD is CHOSEN: 2.20 leaves 0.04 A above the longest of them.
+#
+# Boron and beryllium need limits of their own, because their polyhedra are
+# small. Two BO3 triangles or BO4 tetrahedra sharing a corner hold their
+# boron atoms 2.28 to 2.5 A apart (1.37 to 1.48 A bonds, B-O-B 108 to 130
+# degrees), so 2.40 A cut through ordinary borates: the shortest such pair in
+# the COD sample is 2.279 A (1511539) and 13 lie below 2.40. Tetrahedra that
+# share an edge bring them to 2.07 to 2.10 A: 2.072(8) in Dy4B6O15, 2.080(5)
+# in KZnB3O6 and 2.088(2) in HP-NiB2O4 (Wu et al., Acta Cryst. E66 (2010)
+# i45). For a pair of Li, Be or B, G5 therefore condemns below
+# LIGHT_PAIR_HARD and M16 flags up to LIGHT_PAIR_MIN, between the two groups.
+# Both are CHOSEN from those distances. A boron nitride whose atoms the file
+# puts wrongly, B-B 2.090 A (COD 1511242), falls among the edge-sharers and
+# is flagged, not expunged. Two monovalent cations keep MONOVALENT_PAIR_MIN.
+CATION_CATION_HARD = 2.20     # A, chosen; G5 below it, M16 up to 2.40
+LIGHT_PAIR_MIN = 2.25         # A, chosen; M16 below it
+LIGHT_PAIR_HARD = 2.05        # A, chosen; G5 below it
+LIGHT_CATIONS = frozenset({'Li', 'Be', 'B'})
+
+
 def cation_floor(el1, v1, el2, v2):
-    """The packing floor for one pair of cations; see MONOVALENT_PAIR_MIN.
-    v1 and v2 are the stated charges, or None."""
-    return (MONOVALENT_PAIR_MIN if monovalent(el1, v1) and monovalent(el2, v2)
-            else CATION_CATION_MIN)
+    """The distance under which a pair of cations needs explaining; see
+    MONOVALENT_PAIR_MIN and LIGHT_PAIR_MIN. v1 and v2 are the stated
+    charges, or None."""
+    if monovalent(el1, v1) and monovalent(el2, v2):
+        return MONOVALENT_PAIR_MIN
+    if el1 in LIGHT_CATIONS and el2 in LIGHT_CATIONS:
+        return LIGHT_PAIR_MIN
+    return CATION_CATION_MIN
+
+
+def cation_hard_floor(el1, v1, el2, v2):
+    """The distance under which G5 condemns the pair (#106)."""
+    if monovalent(el1, v1) and monovalent(el2, v2):
+        return MONOVALENT_PAIR_MIN
+    if el1 in LIGHT_CATIONS and el2 in LIGHT_CATIONS:
+        return LIGHT_PAIR_HARD
+    return CATION_CATION_HARD
 
 
 # v2.0.46: MOBILE IONS ON PARTLY FILLED POSITIONS.
@@ -4836,6 +4883,113 @@ def polyanion_edge(centre, ligand, b1, b2, edge):
     return ang >= lim[1]
 
 
+# #106: NOR IS THE EDGE OF ANY OTHER SMALL POLYHEDRON.
+#
+# POLYANION_PAIRS lists twelve centre-ligand pairs. The same is true of every
+# small cation: the F-F edges of AsF6(-) are 2.2 to 2.35 A, the O-O edge two
+# AlO5 bipyramids share in andalusite is 2.25 A, and high-pressure GeO2 has
+# edges of 2.18 and 2.20 A. ANION_ANION_MIN called each of them a clash. What
+# tells a real edge from a fault is the angle at the cation, not the
+# distance: 74 degrees in andalusite, where two aluminiums share the edge,
+# against 65 to 75 in perovskites with a shifted oxygen, where nothing does.
+#
+# So a pair of O or F below the floor is judged by its angle at a small cation
+# bonded to both, for that cation's coordination number: ordinary, and it is
+# set aside; rare, and the entry is FLAG (M16); outside anything measured, and
+# G2 stands. Pauling's third rule gives two sets of limits: where two such
+# cations share the edge their repulsion draws it in, and where only one has
+# it nothing does.
+#
+# MEASURED on 1,056 structures Eir accepts or notes only a caveat on (COD and
+# ICSD; 11,932 edges under 2.75 A at full cations with a mean bond of 2.15 A
+# or less). Unshared edges are ordinary above the 2.5th percentile of the
+# angle and rare above the 0.5th. The shortest sound edges are all shared, so
+# those are ordinary above the 0.5th and rare down to the smallest measured.
+# Which percentiles is CHOSEN.
+#
+#     CN                    3      4      5      6      7, 8
+#     unshared  ordinary    91     100    80     77.5   72
+#               rare        77     93.4   74     73     71
+#               n           352    7046   860    1730   69
+#     shared    ordinary    -      68     62     68     70
+#               rare        -      67.5   59     66.5   65.3
+#               n           7      107    108    1359   291
+#
+# Seven shared edges at CN 3 are too few to measure, so both kinds use the
+# unshared limits. The shifted perovskites stay G2 or, above 73 degrees, FLAG.
+# ZrF8 edges near 65 degrees (COD 4030867) stay G2 too, though they are real:
+# pyrochlores with a misplaced oxygen put zirconium's at 60 to 64, too close
+# to tell apart.
+#
+# One hydrogen holds two fluorines closer than any metal does: F...F in
+# HF2(-) is 2.24 to 2.29 A (Morozova et al., Mendeleev Commun. 30 (2020) 305;
+# Sr[HF2]2, Z. Anorg. Allg. Chem. 648 (2022)). HF2_BOND_MAX and HF2_EDGE_MIN
+# are CHOSEN to hold that range.
+#
+# An angle says nothing about a cell that is too small: MgO at a = 3.0 A keeps
+# its 90 degrees with its oxygens 2.12 A apart. So a cation holds an edge only
+# if its mean bond is at least POLYHEDRON_MEAN_MIN of the sum of the covalent
+# radii (as in COVALENT_MIN). CHOSEN: of the 2,939 cations measured above, 1%
+# sit below 0.79 to 0.82 at CN 4, 5 and 6, and MgO reaches it at a = 3.31 A,
+# where its oxygens are at the floor.
+#
+# Nor does an ordinary angle clear a structure by itself. Among the ICSD
+# entries this rule was tried on, a rutile-type oxide with a misplaced oxygen
+# has a shared edge of 2.08 A at 72 degrees, and a GII of 0.92. So an edge
+# under POLYHEDRON_EDGE_MIN is rare at best (the shortest sound one seen is
+# 2.18 A, in GeO2), one under POLYHEDRON_EDGE_HARD is neither, and where an
+# edge is set aside in a structure whose GII is over POLYHEDRON_GII_MAX the
+# entry is FLAG (M16). All three are CHOSEN; the highest GII among the sound
+# structures released is 0.39.
+#
+# POLYHEDRON_SHELL, the reach of a cation's shell as a multiple of its
+# shortest bond, and POLYHEDRON_CENTRE_OCC, how full a cation must be to hold
+# an edge, are CHOSEN.
+POLYHEDRON_MEAN_MAX = 2.15      # A, mean bond of a "small" cation
+POLYHEDRON_SHELL = 1.30
+POLYHEDRON_CENTRE_OCC = 0.50
+POLYHEDRON_LIGANDS = frozenset({'O', 'F'})
+POLYHEDRON_MEAN_MIN = 0.80
+POLYHEDRON_EDGE_MIN, POLYHEDRON_EDGE_HARD = 2.15, 2.00     # A
+POLYHEDRON_GII_MAX = 0.50                                  # v.u.
+HF2_BOND_MAX, HF2_EDGE_MIN = 1.35, 2.20     # A
+POLYHEDRON_ANGLE_MIN = {        # CN: (unshared, shared), each (ordinary, rare)
+    3: ((91.0, 77.0), (91.0, 77.0)), 4: ((100.0, 93.4), (68.0, 67.5)),
+    5: ((80.0, 74.0), (62.0, 59.0)), 6: ((77.5, 73.0), (68.0, 66.5)),
+    7: ((72.0, 71.0), (70.0, 65.3)), 8: ((72.0, 71.0), (70.0, 65.3))}
+
+
+def polyhedron_edge(cn, b1, b2, edge, shared):
+    """How ordinary is `edge` as an edge of a small cation's polyhedron, the
+    cation being bonded to its two ends at b1 and b2? 2 ordinary, 1 rare, 0
+    neither. cn is its coordination number, shared whether another small
+    cation has the same edge. See POLYHEDRON_ANGLE_MIN (#106)."""
+    lim = POLYHEDRON_ANGLE_MIN.get(int(math.floor(cn + 0.5)))
+    if (lim is None or b1 <= 0.0 or b2 <= 0.0
+            or edge < POLYHEDRON_EDGE_HARD):
+        return 0
+    c = (b1 * b1 + b2 * b2 - edge * edge) / (2.0 * b1 * b2)
+    ang = math.degrees(math.acos(max(-1.0, min(1.0, c)))) + 1e-6
+    lim = lim[1 if shared else 0]
+    if ang >= lim[0] and edge >= POLYHEDRON_EDGE_MIN:
+        return 2
+    return 1 if ang >= lim[1] else 0
+
+
+# #106: A CLOSE PAIR WHERE ONE POSITION IS OFTEN EMPTY.
+#
+# A refined position is an average. In doped ceria (COD 2300049), a defect
+# pyrochlore or UO(2+x) the anion beside a filled interstitial moves away from
+# it, and the file gives the mean of where it sits with and without it. Such
+# a pair at 2.20 to 2.35 A is FLAG (M11), not a clash, where one position is
+# at least a tenth empty. Below 2.20 A, or with both nearly full, G2 stands.
+# Both numbers are CHOSEN.
+ANION_ANION_PART_FILLED_MIN = 2.20      # A
+PART_FILLED_MAX = 0.90
+_POLYHEDRON_EDGES = {}  # str(cif path) -> {(label, label): d}, those set aside
+_NEAR_CONTACTS = {}     # str(cif path) -> {(label, label): (kind, d, limit, occ, occ)}
+
+
 def polyanion_bond(centre, ligand, d):
     """Is a centre-ligand distance d a bond inside one of the
     POLYANION_PAIRS units?"""
@@ -5245,6 +5399,10 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
     _short = {}         # #102: see _SHORTEST_COEXISTING
     _SHORTEST_COEXISTING[str(cif_path)] = _short
     _dnote = {}         # v2.0.49 (#50): (label, label) -> dopant note
+    _near = {}          # #106: see _NEAR_CONTACTS
+    _NEAR_CONTACTS[str(cif_path)] = _near
+    _poly = {}          # #106: see _POLYHEDRON_EDGES
+    _POLYHEDRON_EDGES[str(cif_path)] = _poly
 
     def _scan(st, anion_set, rmax, esd=None, sv=None, tot=None,
               units=None, spc=None):
@@ -5297,6 +5455,54 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
         # v2.0.48: the elements that form homopolar units here (#10)
         _uel = (units or {}).get('elements', {})
         _umask = {e: _np.array([x == e for x in els]) for e in _uel}
+        # #106: the cations that can hold a short anion-anion edge, and each
+        # one's shell: (reach in A, coordination number, mean bond), read once
+        is_holder = _np.array([
+            not a and e not in CATION_FLOOR_EXCLUDED_ELEMENTS
+            for a, e in zip(is_anion, els)]) & (poccs >= POLYHEDRON_CENTRE_OCC)
+        is_h = _np.array([e in CATION_FLOOR_EXCLUDED_ELEMENTS for e in els])
+        _shells = {}
+
+        def _shell(lab):
+            if lab not in _shells:
+                _shells[lab] = None
+                _so = next(x for x in st.sites if x.label == lab)
+                _p = site_centre(st.cell, _so)
+                _dd = _np.linalg.norm(P - _np.array([_p.x, _p.y, _p.z]), axis=1)
+                _ia = _np.where(is_anion & (occs > 0) & (_dd > dedup_tol))[0]
+                if len(_ia):
+                    _r = POLYHEDRON_SHELL * float(_dd[_ia].min())
+                    _ia = _ia[_dd[_ia] <= _r]
+                    # an atom the file writes twice is one atom
+                    _, _u = _np.unique([f'{labs[k]} {els[k]} ' + ' '.join(
+                        f'{x + 0.0:.1f}' for x in P[k]) for k in _ia],
+                        return_index=True)
+                    _ia = _ia[_u]
+                    _w = float(occs[_ia].sum())
+                    _shells[lab] = (_r, _w, float((_dd[_ia] * occs[_ia]).sum()) / _w)
+            return _shells[lab]
+
+        def _held(d0, idx, dist):
+            """How ordinary the pair is as the edge of a small cation's
+            polyhedron, 0 to 2 (polyhedron_edge); 2 for an HF2(-) ion."""
+            hold = {}
+            if HF2_EDGE_MIN <= dist and els[idx] == 'F':
+                for j in _np.where(is_h & (d0 <= HF2_BOND_MAX))[0]:
+                    if float(_np.linalg.norm(P[j] - P[idx])) <= HF2_BOND_MAX:
+                        return 2
+            for j in _np.where(is_holder & (d0 > dedup_tol)
+                               & (d0 <= POLYHEDRON_SHELL * POLYHEDRON_MEAN_MAX))[0]:
+                sh = _shell(labs[j])
+                if (sh is None or sh[2] > POLYHEDRON_MEAN_MAX
+                        or sh[2] < POLYHEDRON_MEAN_MIN * (
+                            gemmi.Element(els[j]).covalent_r
+                            + gemmi.Element(els[idx]).covalent_r)):
+                    continue
+                b2 = float(_np.linalg.norm(P[j] - P[idx]))
+                if d0[j] <= sh[0] and b2 <= sh[0]:
+                    hold[tuple(_np.round(P[j], 2))] = (sh[1], float(d0[j]), b2)
+            return max((polyhedron_edge(cn, b1, b2, dist, len(hold) > 1)
+                        for cn, b1, b2 in hold.values()), default=0)
 
         aa = cc = None
         for s in st.sites:
@@ -5413,6 +5619,26 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                             for _j in _cen)):
                     _edges.append(dist)
                     continue
+                # #106: nor is the edge of any other small polyhedron, and a
+                # pair with one position often empty is an average
+                if el_is_anion and dist < ANION_ANION_MIN:
+                    _h = (_held(d, idx, dist) if el in POLYHEDRON_LIGANDS
+                          and els[idx] in POLYHEDRON_LIGANDS else 0)
+                    if _h == 2:
+                        _edges.append(dist)
+                        _hk = tuple(sorted((s.label, labs[idx])))
+                        _poly[_hk] = min(dist, _poly.get(_hk, dist))
+                        continue
+                    _pf = (dist >= ANION_ANION_PART_FILLED_MIN
+                           and min(pocc0, float(poccs[idx]))
+                           <= PART_FILLED_MAX + 1e-9)
+                    if _h or _pf:
+                        _nk = tuple(sorted((s.label, labs[idx])))
+                        if _nk not in _near or dist < _near[_nk][1]:
+                            _near[_nk] = ('part-filled anions' if _pf
+                                          else 'anions', dist, ANION_ANION_MIN,
+                                          pocc0, float(poccs[idx]))
+                        continue
                 # v2.0.14: the bucket now asks the same question the filter
                 # asked, and asks it of the structure rather than of a list.
                 if el_is_anion:
@@ -5421,10 +5647,6 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                     cc = dist if cc is None else min(cc, dist)
                     # v2.0.46: judged against the floor for THIS pair
                     _fl = cation_floor(el, v0, els[idx], vals[idx])
-                    _c = (dist - _fl, dist, s.label, labs[idx], _fl,
-                          pocc0, float(poccs[idx]))
-                    if _gov[0] is None or _c[0] < _gov[0][0]:
-                        _gov[0] = _c
                     # v2.0.46: see mobile_pair
                     _mob = mobile_pair(el, v0, pocc0, els[idx], vals[idx],
                                        float(poccs[idx]))
@@ -5445,6 +5667,20 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                         if _note:
                             _mob = True
                             _dnote[(s.label, labs[idx])] = _note
+                    # #106: under the distance that needs explaining, but not
+                    # the one that condemns
+                    if not _mob and dist < _fl:
+                        _hf = cation_hard_floor(el, v0, els[idx], vals[idx])
+                        if dist >= _hf:
+                            _nk = tuple(sorted((s.label, labs[idx])))
+                            if _nk not in _near or dist < _near[_nk][1]:
+                                _near[_nk] = ('cations', dist, _fl, pocc0,
+                                              float(poccs[idx]))
+                        _fl = _hf
+                    _c = (dist - _fl, dist, s.label, labs[idx], _fl,
+                          pocc0, float(poccs[idx]))
+                    if _gov[0] is None or _c[0] < _gov[0][0]:
+                        _gov[0] = _c
                     _box = _soft if _mob else _hard
                     if _box[0] is None or _c[0] < _box[0][0]:
                         _box[0] = _c

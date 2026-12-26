@@ -204,6 +204,20 @@ def _reason_sentence(code, reason, site):
             'atom between them, by less than 5%, or a hydrogen is written at '
             'another atom\u2019s position. The other atoms are where they '
             'should be; the file needs putting right.',
+        'cations_close':
+            'Two cations are closer together than is usual in a sound '
+            'structure, though not so close that the distance alone rules it '
+            'out. Bonds between two metals, some borates and some disordered '
+            'models are like this, and so are some wrong coordinates.',
+        'anions_close':
+            'Two anions at the edge of a small cation\u2019s polyhedron are '
+            'closer together than is usual, and the angle they make at the '
+            'cation is rare in sound structures. Check their coordinates.',
+        'anions_close_part_filled':
+            'Two anions are closer together than their electron clouds allow, '
+            'but at least one of the positions is partly empty. A refined '
+            'position is an average, and the anion is likely to move when its '
+            'neighbour is there; treat the distances with care.',
         'minority_contact_short':
             f'A bond to {ion}{at} is shorter, by more than a tenth, than any '
             f'yet measured for that ion, but the ion is a minority species at '
@@ -472,7 +486,7 @@ def explain(result):
 
 # The screen each code reads, where one does.
 _CODE_SCREEN = {'G2': 'anion packing', 'G5': 'cation packing',
-                'M11': 'cation packing',
+                'M11': 'cation packing', 'M16': 'cation packing',
                 'G7': 'coordination',
                 'M8': 'bond-valence distance', 'G4': 'half-lattice shift',
                 'M7': 'half-lattice shift'}

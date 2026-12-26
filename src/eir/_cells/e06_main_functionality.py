@@ -5759,6 +5759,20 @@ def process_single_cif(file_path, user_oxidation_states=None):
         results['covalent_contact'] = '; '.join(
             f'{_a}-{_b} {_d:.3f} A' for (_a, _b), _d in
             sorted(_cvl.items(), key=lambda kv: kv[1])[:3]) or None
+        # #106: contacts under their limit that no gate condemns
+        _nr = _NEAR_CONTACTS.pop(str(file_path), None) or {}
+        results['near_contact'] = '; '.join(
+            f'{_a}-{_b} {_v[1]:.3f} A, limit {_v[2]:.2f} A'
+            + (f', positions {_v[3]:.3f} and {_v[4]:.3f} filled'
+               if min(_v[3], _v[4]) < 1.0 - 1e-6 else '')
+            for (_a, _b), _v in sorted(_nr.items(), key=lambda kv: kv[1][1])[:3]
+            ) or None
+        _pye = _POLYHEDRON_EDGES.pop(str(file_path), None) or {}
+        results['polyhedron_edges'] = '; '.join(
+            f'{_a}-{_b} {_d:.3f} A' for (_a, _b), _d in
+            sorted(_pye.items(), key=lambda kv: kv[1])[:3]) or None
+        results['near_contact_ions'] = '; '.join(
+            sorted({_v[0] for _v in _nr.values()})) or None
         # #102: each cation's shortest contact to an anion it must sometimes
         # sit beside, and what its shortest bond is where that is another
         _sc = _SHORTEST_COEXISTING.pop(str(file_path), None) or {}
@@ -5850,8 +5864,8 @@ def process_single_cif(file_path, user_oxidation_states=None):
             print(f"\n  CATION CONTACT TOO SHORT: two cations {_d:.3f} A "
                   f"apart, below the {_fl:.2f} A floor for the pair.")
             print(f"  Cations repel; edge- and face-sharing polyhedra bring "
-                  f"them to 2.6-3.0 A and no closer. A contact below this is "
-                  f"a coordinate or symmetry fault, not chemistry.")
+                  f"them to 2.6-3.0 A, and few pairs come closer. A contact "
+                  f"below this is a coordinate or symmetry fault.")
             print(f"  Split sites are already exempt: a single atom modelled "
                   f"as two partly-occupied positions is not two cations.")
 
@@ -6614,6 +6628,9 @@ def batch_process_directory(directory_path):
                         'position_overfull_code'),                           # v2.0.49
                     'occupancy_slip': result.get('occupancy_slip'),  # #102
                     'covalent_contact': result.get('covalent_contact'),  # #104
+                    'near_contact': result.get('near_contact'),          # #106
+                    'near_contact_ions': result.get('near_contact_ions'),
+                    'polyhedron_edges': result.get('polyhedron_edges'),
                     'position_occupancy_plausible': result.get(
                         'position_occupancy_plausible'),                     # v2.0.49
                     'anion_packing_plausible': result.get('anion_packing_plausible'),
