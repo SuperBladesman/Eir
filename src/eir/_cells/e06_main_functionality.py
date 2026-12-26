@@ -5742,7 +5742,29 @@ def process_single_cif(file_path, user_oxidation_states=None):
         # v2.0.49 (#49): labels written at one position that over-fill
         # it, worst first; the gate (G1, G5 or G2) reads the first
         _po_raw = _POSITION_OVERFULL.pop(str(file_path), None)
-        _po = _po_raw or []
+        _po = [r for r in _po_raw or [] if not r['slip']]
+        # #102: over-fills too small to condemn on: positions, then pairs
+        _sl = [f"{r['h_at'][0]} written at the position of {r['h_at'][1]}"
+               if r.get('h_at') else
+               f"{' and '.join(r['labels'])} written at one position, total "
+               f"occupancy {r['total']:.3f}"
+               for r in _po_raw or [] if r['slip']]
+        _sp = _OCCUPANCY_SLIPS.pop(str(file_path), None) or {}
+        _sl += [f'{_a} and {_b} {_d:.3f} A apart, occupancies sum to {_t:.3f}'
+                for (_a, _b), (_d, _t) in
+                sorted(_sp.items(), key=lambda kv: kv[1][0])[:3]]
+        results['occupancy_slip'] = '; '.join(_sl) or None
+        # #102: each cation's shortest contact to an anion it must sometimes
+        # sit beside, and what its shortest bond is where that is another
+        _sc = _SHORTEST_COEXISTING.pop(str(file_path), None) or {}
+        for _s in results['sites']:
+            _v = _sc.get(_s.get('site_label'))
+            _s['min_bond_coexisting'] = (
+                None if not _v or _v[0] is None else round(_v[0], 4))
+            _s['shortest_bond_alternative'] = (
+                None if not _v or (_v[0] is not None and _v[0] <= _v[1] + 0.02)
+                else f"{_s.get('site_label')}-{_v[2]} {_v[1]:.3f} A, positions "
+                     f"{_v[3]:.3f} and {_v[4]:.3f} filled")
         results['position_overfull'] = '; '.join(
             f"{' and '.join(r['labels'])} written at one position, total "
             f"occupancy {r['total']:.3f} against at most {r['limit']:.3f}"
@@ -5751,7 +5773,7 @@ def process_single_cif(file_path, user_oxidation_states=None):
         # ... and as a screen, so the summary counts it; None where the
         # positions could not be read
         results['position_occupancy_plausible'] = (
-            None if _po_raw is None else not _po_raw)
+            None if _po_raw is None else not _po)
         # v2.0.14: `if _aa` discards a measured 0.0 as though it were
         # absent. dedup_tol keeps 0.0 from arising today, so this is a
         # correctness fix rather than a behaviour change - but 'no value'
@@ -6585,6 +6607,7 @@ def batch_process_directory(directory_path):
                     'position_overfull': result.get('position_overfull'),  # v2.0.49
                     'position_overfull_code': result.get(
                         'position_overfull_code'),                           # v2.0.49
+                    'occupancy_slip': result.get('occupancy_slip'),  # #102
                     'position_occupancy_plausible': result.get(
                         'position_occupancy_plausible'),                     # v2.0.49
                     'anion_packing_plausible': result.get('anion_packing_plausible'),

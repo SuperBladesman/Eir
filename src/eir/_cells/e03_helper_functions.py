@@ -4250,6 +4250,25 @@ ALTERNATIVE_OCC_SUM_MAX = 1.02
 # uncertainty. Nothing in the spinels or fluorites changes.
 OCC_ESD_K = 3.0
 
+# #102: AN OVER-FILL UNDER 5% IS A SLIP IN THE OCCUPANCIES, NOT A CLASH.
+#
+# Past the allowance above, some of a close pair must be filled together, so
+# the gates condemn the model however small the excess. On random COD entries
+# that expunged La2CuO4-type oxides whose interstitial O at 0.02 or 0.03 sits
+# beside a full O (4101922, 4101920), a spinel whose Li and Mn on one
+# position sum to 1.024 (4514524) and a mica whose interlayer cations sum to
+# 1.039 (9005732). The atoms are where they belong; the numbers beside them
+# are a few per cent out, as occupancies taken from a chemical analysis, or
+# refined with a neighbour held at one, often are. EXPUNGE says the atoms
+# cannot be where the file puts them, which such a file does not show.
+#
+# So an over-fill of less than OVERFILL_SLIP_MAX - 1 is FLAG (M11), and said.
+# It is never passed: the model still needs its occupancies put right.
+# CHOSEN: 5%. Of the expulsions read one by one in the 2,000-entry sample, the
+# five with a total above 1.02 and under 1.05 that could be decided were all
+# wrong; the first sound ones sit at 1.05.
+OVERFILL_SLIP_MAX = 1.05
+
 
 # v2.0.46: AND THE OCCUPANCY OF THE POSITION, NOT OF THE LABEL.
 #
@@ -4267,7 +4286,11 @@ POSITION_TOL = 0.02           # A, two labels this close are one position
 
 def _position_occupancies(st, esd=None):
     """{label: (occupancy of its position, uncertainty)}, summed over every
-    label refined at the same coordinates or a symmetry image of them."""
+    label refined at the same coordinates or a symmetry image of them. A
+    hydrogen written at the position of an oxygen, a nitrogen or a halogen is
+    not counted there (#102): it says the atom is a water, a hydroxyl or an
+    ammonia, and fills nothing. On a cation's position it is a proton in the
+    cation's place, and counts."""
     import math as _m
     esd = esd or {}
     sites = list(st.sites)
@@ -4288,6 +4311,10 @@ def _position_occupancies(st, esd=None):
     for i, a in enumerate(sites):
         tot = var = 0.0
         for j, b in enumerate(sites):
+            if (i != j and b.element.name in CATION_FLOOR_EXCLUDED_ELEMENTS
+                    and (a.element.name in ALWAYS_ANION
+                         or a.element.name == 'N')):
+                continue
             if i == j or _same(a, b):
                 o = getattr(b, 'occ', None)
                 tot += 1.0 if o is None else float(o)
@@ -4325,6 +4352,13 @@ _POSITION_OVERFULL = {}      # str(cif path) -> overfull_positions(), read by CE
 # model can fill them one at a time or not: str(cif path) ->
 # {(label, label): [distance, forced co-occupation, passes the alternatives rule]}
 _ANION_CLOSE = {}
+# #102: str(cif path) -> [(distance, label, label, occupancy sum)], the close
+# pairs over-filled by less than OVERFILL_SLIP_MAX allows a gate to condemn
+_OCCUPANCY_SLIPS = {}
+# #102: str(cif path) -> {cation label: [shortest contact to an anion the
+# model must sometimes fill with it, or None; shortest contact of all; the
+# anion at that one; the two positions' occupancies]}. G6 judges the first.
+_SHORTEST_COEXISTING = {}
 
 
 def anion_close_summary(close, aa=None):
@@ -4352,7 +4386,8 @@ def overfull_positions(st, esd=None, anion_set=()):
     """[{'labels', 'total', 'sigma', 'limit', 'code'}] for each position whose
     labels' occupancies sum to more than one beyond the alternatives rule's
     allowance, the most serious gate first (G1, G5, G2), then the largest
-    excess. Positions are found as _position_occupancies finds them; labels
+    excess; 'slip' marks an over-fill under OVERFILL_SLIP_MAX, listed last
+    and never a gate (#102). Positions are found as _position_occupancies finds them; labels
     refined to zero occupancy hold no atom and are left out."""
     import math as _m
     esd = esd or {}
@@ -4364,6 +4399,27 @@ def overfull_positions(st, esd=None, anion_set=()):
             continue
         tot = sum(1.0 if getattr(s, 'occ', None) is None else float(s.occ)
                   for s in g)
+        # #102: a hydrogen written at a heavier atom's position is how some
+        # files say that atom is a water or a hydroxyl, or that the hydrogen
+        # was not found (COD 9015750, 1011124). It condemns nothing; where
+        # it alone over-fills the position the entry is FLAG
+        _heavy = [s for s in g
+                  if s.element.name not in CATION_FLOOR_EXCLUDED_ELEMENTS]
+        if _heavy and len(_heavy) < len(g):
+            _th = sum(1.0 if getattr(s, 'occ', None) is None else float(s.occ)
+                      for s in _heavy)
+            if (_th <= ALTERNATIVE_OCC_SUM_MAX + 1e-9
+                    and tot > ALTERNATIVE_OCC_SUM_MAX + 1e-9):
+                out.append({'labels': [s.label for s in g], 'code': None,
+                            'total': round(tot, 4), 'sigma': 0.0,
+                            'limit': ALTERNATIVE_OCC_SUM_MAX, 'slip': True,
+                            'h_at': (' and '.join(s.label for s in g
+                                                  if s not in _heavy),
+                                     ' and '.join(s.label for s in _heavy))})
+                continue
+            g, tot = _heavy, _th
+            if len(g) < 2:
+                continue
         sig = _m.sqrt(sum(esd.get(s.label, 0.0) ** 2 for s in g))
         allow = max(ALTERNATIVE_OCC_SUM_MAX - 1.0, OCC_ESD_K * sig)
         if tot - 1.0 <= allow + 1e-9:
@@ -4372,8 +4428,9 @@ def overfull_positions(st, esd=None, anion_set=()):
         code = 'G1' if any(an) and not all(an) else 'G2' if all(an) else 'G5'
         out.append({'labels': [s.label for s in g], 'total': round(tot, 4),
                     'sigma': round(sig, 4), 'limit': round(1.0 + allow, 4),
-                    'code': code})
-    out.sort(key=lambda r: (_OVERFULL_RANK[r['code']],
+                    'code': code,
+                    'slip': tot < OVERFILL_SLIP_MAX - 1e-9})          # #102
+    out.sort(key=lambda r: (r['slip'], _OVERFULL_RANK.get(r['code'], 9),
                             -(r['total'] - r['limit'])))
     return out
 
@@ -5117,6 +5174,10 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
     _POSITION_OVERFULL.pop(str(cif_path), None)   # v2.0.49: never stale
     _close = {}         # #94: anion pairs under the floor, see _ANION_CLOSE
     _ANION_CLOSE[str(cif_path)] = _close
+    _slips = {}         # #102: see _OCCUPANCY_SLIPS
+    _OCCUPANCY_SLIPS[str(cif_path)] = _slips
+    _short = {}         # #102: see _SHORTEST_COEXISTING
+    _SHORTEST_COEXISTING[str(cif_path)] = _short
     _dnote = {}         # v2.0.49 (#50): (label, label) -> dopant note
 
     def _scan(st, anion_set, rmax, esd=None, sv=None, tot=None,
@@ -5201,6 +5262,21 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
             # v2.0.15: see CATION_FLOOR_EXCLUDED_ELEMENTS.
             if not el_is_anion and el in CATION_FLOOR_EXCLUDED_ELEMENTS:
                 continue
+            # #102: this cation's shortest contact to any anion, and to one
+            # whose position the model cannot leave empty beside it (the
+            # rule below, without the slip: a slip can flag, not certify)
+            if not el_is_anion:
+                _ma = m[is_anion[m]]
+                if len(_ma):
+                    _al = _np.maximum(ALTERNATIVE_OCC_SUM_MAX - 1.0,
+                                      OCC_ESD_K * _np.hypot(psig0, psigs[_ma]))
+                    _co = _ma[pocc0 + poccs[_ma] - 1.0 > _al + 1e-9]
+                    _k = _ma[_np.argmin(d[_ma])]
+                    _dc = float(d[_co].min()) if len(_co) else None
+                    if (s.label not in _short
+                            or float(d[_k]) < _short[s.label][1]):
+                        _short[s.label] = [_dc, float(d[_k]), labs[_k],
+                                           pocc0, float(poccs[_k])]
             same_class = (is_anion == el_is_anion)
             for idx in m:
                 if not same_class[idx]:
@@ -5237,6 +5313,13 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                 if (dist < _floor
                         and (pocc0 + poccs[idx] - 1.0) <= _allow + 1e-9):
                     continue                      # never both filled
+                # #102: over-filled, but by a slip; said, and flagged (M11)
+                if (dist < _floor and pocc0 + float(poccs[idx])
+                        < OVERFILL_SLIP_MAX - 1e-9):
+                    _sk = tuple(sorted((s.label, labs[idx])))
+                    if _sk not in _slips or dist < _slips[_sk][0]:
+                        _slips[_sk] = (dist, pocc0 + float(poccs[idx]))
+                    continue
                 # v2.0.46: an edge of this anion's own polyanion, held short
                 # by the bonds to its centre, is not a packing contact
                 if (el_is_anion and dist < ANION_ANION_MIN and len(_cen)

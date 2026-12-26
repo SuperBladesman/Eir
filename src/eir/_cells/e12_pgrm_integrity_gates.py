@@ -195,6 +195,24 @@ PGRM_MIXED_VALENCE_TOL = 0.05
 # ligand (see G7 in classify_site).
 CN_DEFICIT_BVS_FRACTION = 0.50
 
+# #102: WHICH BOND G6 MAY JUDGE.
+#
+# G6 set the site's shortest contact against the shortest ever measured, and
+# in a disordered model that contact can join two positions the model never
+# fills together: a zeolite's K at 0.35 with a water at 0.60 1.38 A away
+# (COD 4315582). The packing gates and G1 have asked whether a pair can be
+# filled one at a time since 2.0.46; G6 did not. It also judged minority
+# species, which M8, M10 and G7 do not: Ca at 0.0045 on a niobium site has a
+# niobium site's bonds (9007254).
+#
+# G6 now judges the site's main species, on its shortest contact to an anion
+# it must sometimes sit beside (min_bond_coexisting). Where only a contact
+# between alternatives is too short, the site is M11: the sum counts a bond
+# that is never there. A minority species with such a contact is M8. Both
+# are FLAG at best, so nothing G6 used to condemn is accepted. The minority
+# rule needs that: an amphibole's Na at 0.065 on a shared position, 1.89 A
+# from oxygen (COD 1526342), probably does have a misprinted coordinate.
+
 # #100: AN ASSUMED VALENCE DOES NOT CONDEMN.
 #
 # G6 and G7 read the valence: G6 through the bond lengths measured for the
@@ -489,16 +507,32 @@ def classify_site(row, struct):
     _blr = _pgrm_f(row.get('bl_ratio_min'))
     _bln = _bl_sample(row)
     _blt = _pgrm_f(row.get('bl_tier'))
+    # #102: the contact G6 judges is one the model must sometimes fill, at
+    # the site's main species. Output from before #102 has no such column,
+    # and is judged on its shortest contact.
+    _never = _minor = None
+    _alt = row.get('shortest_bond_alternative')
+    _g6d = _pgrm_f(row.get('min_bond_length'))
+    if (_blr == _blr and _blr < MEASURED_MIN_RATIO
+            and _bln >= MEASURED_MIN_SAMPLE
+            and _blt == _blt and _blt <= 2 and _pgrm_has_value(_alt)):
+        _g6d = _pgrm_f(row.get('min_bond_coexisting'), np.inf)
+        _blr = _g6d / _pgrm_f(row.get('bl_expected_min'))
+        if not _blr < MEASURED_MIN_RATIO:
+            _never = str(_alt).strip()
     if (_blr == _blr and _blr < MEASURED_MIN_RATIO
             and _bln >= MEASURED_MIN_SAMPLE
             and _blt == _blt and _blt <= 2):
         _g6 = (f'{row.get("element")}({row.get("valence")}) at CN {row.get("cn")}: '
-               f'{_pgrm_f(row.get("min_bond_length")):.3f} A against a measured '
+               f'{_g6d:.3f} A against a measured '
                f'minimum of {_pgrm_f(row.get("bl_expected_min")):.3f} A over '
                f'{int(_bln)} polyhedra, a ratio of {_blr:.3f}')
-        if not _assumed or row.get('element') in ONE_VALENCE_CATIONS:
+        if _pgrm_is_false(row.get('is_dominant_species')):
+            _minor = _g6                                             # #102
+        elif not _assumed or row.get('element') in ONE_VALENCE_CATIONS:
             return ('G6', 'contact_below_measured_minimum', _g6)
-        _at_assumed = _g6                                            # #100
+        else:
+            _at_assumed = _g6                                        # #100
 
     cn = _pgrm_f(row.get('cn'))
     if cn == 0 or str(row.get('cn_fault')) == 'no_shell_found':
@@ -744,6 +778,20 @@ def classify_site(row, struct):
                     'is empty')
         return ('M11', 'mobile_ions_close',
                 _mobile + '; read as positions not filled together')
+
+    # #102: too short for a minority species, whose position the main one sizes
+    if _minor:
+        return ('M8', 'minority_contact_short',
+                _minor + '; a minority species, at a position another one sizes')
+    # #102: the sum counts a bond between positions never filled together
+    if _never:
+        return ('M11', 'bond_between_alternatives',
+                _never + '; the model never fills both, so this is not a '
+                'bond, though the sum counts it')
+    # #102: positions over-filled by less than a gate condemns on
+    _slip = struct.get('occupancy_slip')
+    if _pgrm_has_value(_slip):
+        return ('M11', 'occupancies_slightly_over', str(_slip).strip())
 
     # v2.0.22 (4.1): the bond-valence distance screen, as an M FLAG.
     #
@@ -2107,13 +2155,20 @@ def VALIDATE_PARSING(verbose=True):
     _case(44, 'a mixed site summing to one is not over-filled', _t44)
 
     def _t45():
-        ok, e1 = _po(_parsing_run(_mgo([('Mg1', 'Mg2+', 0, 0, 0, '0.90(1)'),
-                                        ('Ca1', 'Ca2+', 0, 0, 0, '0.13(1)'), _o49])))
+        # over by 0.06: within 3 standard uncertainties of refined values,
+        # beyond rounding of fixed ones; over by 0.03, fixed, is a slip (#102)
+        ok, e1 = _po(_parsing_run(_mgo([('Mg1', 'Mg2+', 0, 0, 0, '0.90(2)'),
+                                        ('Ca1', 'Ca2+', 0, 0, 0, '0.16(2)'), _o49])))
         bad, e2 = _po(_parsing_run(_mgo([('Mg1', 'Mg2+', 0, 0, 0, 0.90),
-                                         ('Ca1', 'Ca2+', 0, 0, 0, 0.13), _o49])))
-        return (ok is None and bad == 'G5' and 'against at most 1.020' in e2,
-                f'refined {ok}: {e1}; fixed {bad}: {e2}')
-    _case(45, 'over by 0.03: within 3 esd of refined values, beyond fixed rounding', _t45)
+                                         ('Ca1', 'Ca2+', 0, 0, 0, 0.16), _o49])))
+        _sl = _parsing_run(_mgo([('Mg1', 'Mg2+', 0, 0, 0, 0.90),
+                                 ('Ca1', 'Ca2+', 0, 0, 0, 0.13), _o49]))
+        slip, e3 = _po(_sl)
+        return (ok is None and bad == 'G5' and 'against at most 1.020' in e2
+                and slip is None and 'total occupancy 1.030' in str(_sl.get('occupancy_slip')),
+                f'refined {ok}: {e1}; fixed {bad}: {e2}; by 0.03 {slip}, '
+                f'slip: {_sl.get("occupancy_slip")}')
+    _case(45, 'over by 0.06: within 3 esd of refined values, beyond fixed rounding; 0.03 a slip', _t45)
 
     # ---- v2.0.49: a dopant on a mobile ion's position (#50) ----------------
     def _dop(r):
