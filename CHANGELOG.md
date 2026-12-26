@@ -6,6 +6,14 @@ Every surviving version of Eir, newest first, with UK dates. Each released versi
 
 ### Unreleased
 
+**A lone pair is no longer read as a misplaced cation (#110).** G4 expunges a cation whose split shell is mended by moving it half a lattice vector, and a cation with a lone pair has a split shell where it stands. Moving the Te of Ag₂TeO₃ clears both failing screens and takes the GII from 0.047 to 1.522. A shift is now not supported where it leaves the GII more than three times what it was and above 0.5 v.u. (`SHIFT_GII_RATIO_MAX`, `SHIFT_GII_MAX`, both chosen; the one shift known to be right that raises the GII, in a CaTiO₃ entry, doubles it, to 0.42).
+
+- A shift that could not be tested is FLAG (M7, `split_shell_not_tested`), where it was EXPUNGE.
+- The test found no site to move in files that list their anisotropic displacements before their coordinates, as many mineral files do. It now reads the loop that holds the coordinates.
+- A run in which no shift could be tested stopped with `KeyError: False`, and gave no verdict on any file in the folder. It no longer does.
+
+All seven entries that G4 expunged among 1,967 random COD entries are sound compounds of S, Se, Te, Br or I. Six are now FLAG, and one is still EXPUNGE on another gate.
+
 **An atom the file never placed is no longer read at a position (#108).** Some files name an atom whose position was not found, with `_atom_site_calc_flag` set to `dum` and coordinates of -1, -1, -1. Eir took them literally, so the entry contradicted its multiplicities (P2) or put several atoms at the origin (G5). The reading stage now leaves out such a hydrogen and says so in `cif_reading_notes`. Any other atom without a position leaves the structure incomplete, and the file is not read. Of 3,736 COD entries to hand, 15 hold such atoms.
 
 **The packing gates judge close pairs by more than one distance (#106).** G2 condemned any two anions under 2.35 Å and G5 any two cations under 2.40 Å, and sound structures come closer than both: the edges of an AsF₆⁻ ion or of edge-sharing AlO₅ and NbO₆ polyhedra, the boron atoms of ordinary borates, bonds between metals.
