@@ -46,7 +46,7 @@ def test_unstated_valences_are_assumed_and_flagged(examples):
     assert (r.tier, r.code) == ('FLAG', 'M15')
     assert 'Ti taken as +3' in r.evidence and 'sums to -1' in r.evidence
     assert set(r.sites['pgrm_code']) == {'M15'}
-    assert 'cannot certify' in r.explanation()['reason']
+    assert 'neither certify nor condemn' in r.explanation()['reason']
 
 
 def test_config_json_beside_the_cif(examples):
