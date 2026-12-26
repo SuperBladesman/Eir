@@ -787,6 +787,53 @@ def _unique_labels(lines):
     return [l for i, l in enumerate(out) if i not in drop], notes
 
 
+# #108: AN ATOM WITH NO POSITION IS NOT AN ATOM AT ONE
+#
+# A structure report can name an atom it did not place, most often the
+# hydrogen of a mineral or a hydrate. The core CIF dictionary has a flag for
+# it: _atom_site_calc_flag 'dum', "dummy site with meaningless coordinates",
+# and COD files use it with -1, -1, -1 and an occupancy that carries the
+# count (H 12.0). Eir took the coordinates literally: 1,1,1 is the origin, so
+# the file contradicted its multiplicity (P2), or put three cations in one
+# place (COD 2002679, G5). Of 3,736 COD entries to hand, 15 hold such atoms.
+#
+# Hydrogen is left out and the notes say so, which is what a file that never
+# mentions its hydrogens gives. Any other atom missing leaves a structure
+# with a hole in it, and it is not read.
+def _dummy_atoms(lines):
+    """(lines, notes, error): atoms the file flags as having no position."""
+    roles = _cif_line_roles(lines)
+    site = _atom_site_span(lines, roles)
+    if site is None or not site[3] or '_atom_site_calc_flag' not in site[2]:
+        return lines, [], None
+    a, b, tags, toks = site
+    w = len(tags)
+    if len(toks) % w:
+        return lines, [], None
+    rows = [toks[k:k + w] for k in range(0, len(toks), w)]
+    fi, li = tags.index('_atom_site_calc_flag'), tags.index('_atom_site_label')
+    ti = (tags.index('_atom_site_type_symbol')
+          if '_atom_site_type_symbol' in tags else li)
+    dummy = [r for r in rows if r[fi].strip('\'"').lower() == 'dum']
+    if not dummy or len(dummy) == len(rows):
+        return lines, [], None
+    hydrogen = [r for r in dummy
+                if re.match(r'[HD](?![a-z])', r[ti].strip('\'"'))]
+    other = [r[li] for r in dummy if r not in hydrogen]
+    if other:
+        return lines, [], (
+            f'the file gives no position for {", ".join(other)} '
+            f"(_atom_site_calc_flag 'dum'), so the structure is incomplete")
+    body = ['loop_'] + [lines[k] for k in range(a + 1, b)
+                        if roles[k] == 'loop_tag'] + [
+        ' '.join(r) for r in rows if r not in dummy]
+    names = ', '.join(r[li] for r in hydrogen)
+    return lines[:a] + body + lines[b:], [
+        f"left out {names}: the file gives no position for "
+        f"{'it' if len(hydrogen) == 1 else 'them'} (_atom_site_calc_flag "
+        f"'dum')"], None
+
+
 # #98: A MULTIPLICITY COLUMN THAT HOLDS SITE-SYMMETRY ORDERS
 #
 # _atom_site_symmetry_multiplicity is the number of atoms a site makes in the
@@ -1164,6 +1211,9 @@ def read_cif_structures(path):
                      f"each block on its own and does not combine blocks")
         if error is None:
             lines, n, error = _repeated_items(lines)
+            notes += n
+        if error is None:
+            lines, n, error = _dummy_atoms(lines)
             notes += n
         if error is None:
             for step in (_quote_multiword_values, _set_aside_geometry, _unique_labels):
