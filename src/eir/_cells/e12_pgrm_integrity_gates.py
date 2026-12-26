@@ -195,6 +195,27 @@ PGRM_MIXED_VALENCE_TOL = 0.05
 # ligand (see G7 in classify_site).
 CN_DEFICIT_BVS_FRACTION = 0.50
 
+# #100: AN ASSUMED VALENCE DOES NOT CONDEMN.
+#
+# G6 and G7 read the valence: G6 through the bond lengths measured for the
+# ion at that valence, G7 through the sum it falls short of. Where the file
+# states none, Eir assumes the element's first common valence (M15), and the
+# evidence then rests on Eir's assumption, not on the file. On 1,967 random
+# carbon-free COD entries, 83 were EXPUNGE on G6 or G7 at an assumed valence,
+# and 65 of them wrongly: the N of ammonium salts, amines and nitrides taken
+# as N(3+), the As of arsenides as As(3+), a vanadate's V as V(3+). M15 says
+# an assumption can flag but never certify; it cannot condemn either, as an
+# estimated bond length cannot (M14). The site goes on to the other gates,
+# which read distances alone, and M15 carries what G6 or G7 would have said.
+#
+# G6 stands for the alkali metals and the alkaline earths. They take one
+# valence in every compound this model describes, so a file that omits it
+# leaves nothing in doubt, and a K-O contact of 1.5 A is as impossible
+# without a charge written beside it. G7 has no such exception: it compares
+# a sum with the ligands Eir counted, and a cation bonded to an element whose
+# role was itself assumed (La to Sn, Ca to N) has ligands Eir left out.
+ONE_VALENCE_CATIONS = ALWAYS_MONOVALENT | {'Be', 'Mg', 'Ca', 'Sr', 'Ba'}
+
 # The two packing floors come from CELL 1, where they are set from the
 # measured distributions. Re-declaring them here would be a second copy that
 # drifts: the structural self-check flagged exactly that when this cell first
@@ -449,6 +470,10 @@ def classify_site(row, struct):
     if _pgrm_has_value(_lg):
         return ('R5', 'coordination_compound', str(_lg).strip())
 
+    # #100: what G6 or G7 would have said at a valence Eir assumed, for M15
+    _assumed = str(row.get('bvs_valence_source')) in ASSUMED_VALENCE_SOURCES
+    _at_assumed = None
+
     # ---- G : can the atoms be where it says? ----------------------------
     if _pgrm_is_false(row.get('contact_above_floor')):
         d = _pgrm_f(row.get('min_bond_length'))
@@ -467,11 +492,13 @@ def classify_site(row, struct):
     if (_blr == _blr and _blr < MEASURED_MIN_RATIO
             and _bln >= MEASURED_MIN_SAMPLE
             and _blt == _blt and _blt <= 2):
-        return ('G6', 'contact_below_measured_minimum',
-                f'{row.get("element")}({row.get("valence")}) at CN {row.get("cn")}: '
-                f'{_pgrm_f(row.get("min_bond_length")):.3f} A against a measured '
-                f'minimum of {_pgrm_f(row.get("bl_expected_min")):.3f} A over '
-                f'{int(_bln)} polyhedra, a ratio of {_blr:.3f}')
+        _g6 = (f'{row.get("element")}({row.get("valence")}) at CN {row.get("cn")}: '
+               f'{_pgrm_f(row.get("min_bond_length")):.3f} A against a measured '
+               f'minimum of {_pgrm_f(row.get("bl_expected_min")):.3f} A over '
+               f'{int(_bln)} polyhedra, a ratio of {_blr:.3f}')
+        if not _assumed or row.get('element') in ONE_VALENCE_CATIONS:
+            return ('G6', 'contact_below_measured_minimum', _g6)
+        _at_assumed = _g6                                            # #100
 
     cn = _pgrm_f(row.get('cn'))
     if cn == 0 or str(row.get('cn_fault')) == 'no_shell_found':
@@ -546,11 +573,13 @@ def classify_site(row, struct):
     if (cn == cn and _floor == _floor and cn < _floor
             and _bpd == _bpd and _bpd < -100.0 * CN_DEFICIT_BVS_FRACTION
             and _pgrm_is_true(row.get('is_dominant_species'))):
-        return ('G7', 'coordination_incomplete',
-                f'{row.get("element")}({row.get("valence")}) at CN {int(cn)}, '
-                f'below the smallest {_floor_src} ({int(_floor)}); bond valence '
-                f'sum {_pgrm_f(row.get("bvs")):.3f} for a valence of '
-                f'{row.get("valence")} ({_bpd:+.0f}%)')
+        _g7 = (f'{row.get("element")}({row.get("valence")}) at CN {int(cn)}, '
+               f'below the smallest {_floor_src} ({int(_floor)}); bond valence '
+               f'sum {_pgrm_f(row.get("bvs")):.3f} for a valence of '
+               f'{row.get("valence")} ({_bpd:+.0f}%)')
+        if not _assumed:
+            return ('G7', 'coordination_incomplete', _g7)
+        _at_assumed = _g7                                            # #100
 
     # ORDER WITHIN G. The packing floors are asked LAST, after the tested
     # origin hypothesis, because a supported shift EXPLAINS them.
@@ -690,7 +719,7 @@ def classify_site(row, struct):
     # stated, and GeI2 was summed as Ge(4+), which the formula does not
     # balance; where the file gives a formula, the evidence says what it
     # sums to with the valences assumed.
-    if str(row.get('bvs_valence_source')) in ASSUMED_VALENCE_SOURCES:
+    if _assumed:
         _av = _pgrm_f(row.get('bvs_valence'))
         if _av != _av:
             _av = _pgrm_f(row.get('valence'))
@@ -700,7 +729,9 @@ def classify_site(row, struct):
                 f'usable valence for it'
                 + (f'; with the valences assumed, the formula '
                    f'{str(struct.get("chemical_formula")).strip()} sums to '
-                   f'{_q:+g}' if _q == _q and abs(_q) > 0.05 else ''))
+                   f'{_q:+g}' if _q == _q and abs(_q) > 0.05 else '')
+                + (f'; that valence, or its role as a cation, does not fit '
+                   f'its surroundings: {_at_assumed}' if _at_assumed else ''))
 
     # v2.0.46: mobile ions on partly filled positions closer than their
     # floor, read as never filled together; see mobile_pair in CELL 1.
@@ -1394,6 +1425,24 @@ def VALIDATE_GATES(verbose=True):
            and _u20[0] == 'M13' and _n20[:2] == ('R1', 'no_valence_to_assume'),
            f'Zn assumed +2: {_c20[0]} ({_c20[2]}); formula: {_q20[2]}; '
            f'stated: {_u20[0]}; none to assume: {_n20[1]}')
+
+    # #100. Neither G6 nor G7 condemns at a valence Eir assumed; M15 carries
+    # what they would have said. At a stated valence both stand, and G6
+    # stands at an assumed one for an ion that has no other (K, Ca).
+    _s21 = dict(_e15, bl_tier=1, bl_n_polyhedra=200, bl_expected_min=1.90,
+                min_bond_length=1.60, bl_ratio_min=0.842)
+    _g21 = dict(_z19, bvs_valence=4, bl_tier=1)
+    def _at(row, src, **kw):
+        return classify_site(dict(row, bvs_valence_source=src, **kw), _g15)
+    _r21 = [_at(_s21, 'database'), _at(_s21, 'cif_per_atom'),
+            _at(_s21, 'database', element='K', valence=1, bvs_valence=1),
+            _at(_g21, 'database'), _at(_g21, 'cif_per_atom')]
+    report('21. G6, G7: an assumed valence does not condemn; a stated one does',
+           [r[0] for r in _r21] == ['M15', 'G6', 'G6', 'M15', 'G7']
+           and 'a ratio of 0.842' in _r21[0][2]
+           and 'below the smallest measured (6)' in _r21[3][2],
+           f'G6: Zn assumed {_r21[0][0]}, stated {_r21[1][0]}, K assumed '
+           f'{_r21[2][0]}; G7: Zr assumed {_r21[3][0]}, stated {_r21[4][0]}')
 
     ok = all(results)
     if verbose:

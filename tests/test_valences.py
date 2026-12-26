@@ -7,7 +7,9 @@ import pytest
 
 import eir
 
-ROCKSALT = {'RaO': ('Ra', 2, 5.40), 'MnO': ('Mn', 2, 4.445)}
+ROCKSALT = {'RaO': ('Ra', 2, 5.40), 'MnO': ('Mn', 2, 4.445),
+            # cells far too small: Mn-O 1.72 A, Mg-O 1.71 A
+            'MnO small': ('Mn', 2, 3.44), 'MgO small': ('Mg', 2, 3.42)}
 
 
 def rocksalt(name, mode, formula=False):
@@ -18,7 +20,7 @@ def rocksalt(name, mode, formula=False):
         tm, tx, loop = f'{m}0+', 'O0+', [f'{m}0+ 0', 'O0+ 0']
     else:
         tm, tx, loop = m, 'O', []
-    s = [f'data_{name}'] + [f'_cell_length_{x} {a}' for x in 'abc'] + [
+    s = [f'data_{m}O'] + [f'_cell_length_{x} {a}' for x in 'abc'] + [
         f'_cell_angle_{x} 90' for x in ('alpha', 'beta', 'gamma')]
     if formula:
         s.append(f"_chemical_formula_sum '{m} O'")
@@ -173,3 +175,46 @@ def test_a_noble_gas_guest_stays_out(tmp_path):
         'Ti1 Ti4+ 0 0 0 1', 'O1 O2- 0.5 0 0 1', 'Xe1 Xe0+ 0.5 0.5 0.5 1']
     r = run(tmp_path, '\n'.join(s) + '\n')
     assert 'Xe' not in set(r.sites['element']) and r.code != 'R1', (r.code, r.evidence)
+
+
+# ---- #100: an assumed valence does not condemn -----------------------------
+def test_a_contact_judged_at_an_assumed_valence_is_flagged_not_expunged(tmp_path):
+    # Mn(2+)-O has a measured minimum and Mn-O at 1.72 A is under 0.9 of it,
+    # but Mn(5+) and Mn(7+) bond closer still: which one it is, only the file says.
+    r = run(tmp_path, rocksalt('MnO small', 'stated'))
+    assert (r.tier, r.code) == ('EXPUNGE', 'G6'), (r.code, r.evidence)
+    r = run(tmp_path, rocksalt('MnO small', 'absent'))
+    assert (r.tier, r.code) == ('FLAG', 'M15'), (r.code, r.evidence)
+    assert 'does not fit its surroundings' in r.evidence
+    assert 'a ratio of' in r.evidence
+
+
+@pytest.mark.parametrize('mode', ['stated', 'absent', 'zero'])
+def test_an_ion_with_one_valence_is_condemned_however_written(tmp_path, mode):
+    r = run(tmp_path, rocksalt('MgO small', mode))
+    assert (r.tier, r.code) == ('EXPUNGE', 'G6'), (r.code, r.evidence)
+
+
+def identity_only_srtio3(charges):
+    # Pm-3m SrTiO3 with only the identity operation: Ti has two oxygens left
+    sr, ti, o = ('Sr2+', 'Ti4+', 'O2-') if charges else ('Sr', 'Ti', 'O')
+    s = ['data_sto', '_cell_length_a 3.905', '_cell_length_b 3.905',
+         '_cell_length_c 3.905', '_cell_angle_alpha 90', '_cell_angle_beta 90',
+         '_cell_angle_gamma 90', "_symmetry_space_group_name_H-M 'P 1'"]
+    if charges:
+        s += ['loop_', '_atom_type_symbol', '_atom_type_oxidation_number',
+              'Sr2+ 2', 'Ti4+ 4', 'O2- -2']
+    s += ['loop_', '_atom_site_label', '_atom_site_type_symbol',
+          '_atom_site_fract_x', '_atom_site_fract_y', '_atom_site_fract_z',
+          '_atom_site_occupancy', f'Sr1 {sr} 0.5 0.5 0.5 1',
+          f'Ti1 {ti} 0 0 0 1', f'O1 {o} 0.5 0 0 1']
+    return '\n'.join(s) + '\n'
+
+
+def test_missing_bonds_at_an_assumed_valence_are_flagged_and_said(tmp_path):
+    r = run(tmp_path, identity_only_srtio3(True))
+    assert (r.tier, r.code) == ('EXPUNGE', 'G7'), (r.code, r.evidence)
+    r = run(tmp_path, identity_only_srtio3(False))
+    assert (r.tier, r.code) == ('FLAG', 'M15'), (r.code, r.evidence)
+    ti = r.sites.set_index('element').loc['Ti']
+    assert ti['pgrm_code'] == 'M15' and 'at CN 2, below the smallest' in ti['pgrm_evidence']
