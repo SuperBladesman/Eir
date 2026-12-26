@@ -719,3 +719,98 @@ def test_g7_floor_falls_back_and_keeps_the_tabulated_label():
     code, _, ev = e.classify_site(dict(row, cn_shannon_min=6), g)
     assert code == 'G7' and 'below the smallest tabulated (6)' in ev, ev
     assert e._measured_cn_min(dict(row, valence=float('inf'))) is None
+
+
+# ---- a multiplicity column that holds site-symmetry orders (#98) ----------
+
+def with_multiplicities(text, column):
+    """The text with a multiplicity column, one entry per atom site."""
+    text = text.replace('_atom_site_occupancy\n',
+                        '_atom_site_occupancy\n_atom_site_symmetry_multiplicity\n')
+    for label, m in column.items():
+        text = re.sub(rf'(?m)^({label} .*)$', rf'\1 {m}', text)
+    return text
+
+
+def perovskite(**column):
+    # P m -3 m, 48 operations: Sr, Ti and O make 1, 1 and 3 atoms, so their
+    # site-symmetry orders are 48, 48 and 16
+    return with_multiplicities(
+        cif('sto', (3.905, 3.905, 3.905, 90, 90, 90), 'P m -3 m',
+            [('Sr1', 'Sr2+', 0, 0, 0, 1), ('Ti1', 'Ti4+', 0.5, 0.5, 0.5, 1),
+             ('O1', 'O2-', 0.5, 0.5, 0, 1)],
+            [('Sr2+', 2), ('Ti4+', 4), ('O2-', -2)]), column)
+
+
+def test_site_symmetry_orders_are_read_as_multiplicities(tmp_path):
+    # as SHELXL and OLEX2 wrote them; EXPUNGE (P2) before
+    r = run(tmp_path, perovskite(Sr1=48, Ti1=48, O1=16))
+    ref = run(tmp_path, perovskite(Sr1=1, Ti1=1, O1=3), name='ref.cif')
+    assert r.structure['structure_pgrm_code'] != 'P2'
+    assert r.tier == ref.tier
+    assert 'site-symmetry orders' in notes(r)
+    # everything but the file's name and how it was read is the same
+    for column in ref.structure.index:
+        if column not in ('filename', 'cif_read_from', 'cif_reading_notes'):
+            a, b = r.structure[column], ref.structure[column]
+            assert a == b or (a != a and b != b), (column, a, b)
+
+
+def test_correct_multiplicities_are_left_alone(tmp_path):
+    p = tmp_path / 'ref.cif'
+    p.write_text(perovskite(Sr1=1, Ti1=1, O1=3))
+    rec = eir.engine.read_cif_structures(p)[0]
+    assert not rec['changed'] and not rec['notes']
+
+
+@pytest.mark.parametrize('column', [
+    dict(Sr1=48, Ti1=48, O1=12),    # one order wrong
+    dict(Sr1=1, Ti1=1, O1=16),      # one order among multiplicities
+    dict(Sr1=1, Ti1=1, O1=6),       # a multiplicity the position does not have
+])
+def test_a_column_that_contradicts_itself_is_still_p2(tmp_path, column):
+    r = run(tmp_path, perovskite(**column))
+    assert r.structure['structure_pgrm_code'] == 'P2'
+    assert 'site-symmetry orders' not in notes(r)
+
+
+@pytest.mark.parametrize('formula, converted', [('Ca1 Mg2 O2', True),
+                                                ('Ca4 Mg2 O2', False),
+                                                (None, False)])
+def test_one_telling_position_needs_the_formula(tmp_path, formula, converted):
+    # P 2/m, 4 operations. Mg and O sit on mirrors, where multiplicity and
+    # order are both 2, so only Ca can tell: 4 is its order at the origin,
+    # or the multiplicity of a general position it does not occupy
+    text = with_multiplicities(
+        cif('p2m', (5.1, 3.9, 6.2, 90, 101, 90), 'P 1 2/m 1',
+            [('Ca1', 'Ca2+', 0, 0, 0, 1), ('Mg1', 'Mg2+', 0.31, 0.5, 0.27, 1),
+             ('O1', 'O2-', 0.36, 0, 0.21, 1)],
+            extra=f"_chemical_formula_sum '{formula}'" if formula else ''),
+        dict(Ca1=4, Mg1=2, O1=2))
+    p = tmp_path / 'p2m.cif'
+    p.write_text(text)
+    rec = eir.engine.read_cif_structures(p)[0]
+    p.write_text(rec['text'])
+    p2, _ = eir.engine.site_orbit_check(p)
+    assert rec['changed'] is converted and bool(p2) is not converted
+
+
+def test_a_shared_position_counts_once(tmp_path):
+    # Ca and Sr on one position are one piece of evidence, not two
+    text = with_multiplicities(
+        cif('p2m', (5.1, 3.9, 6.2, 90, 101, 90), 'P 1 2/m 1',
+            [('Ca1', 'Ca2+', 0, 0, 0, 0.5), ('Sr1', 'Sr2+', 0, 0, 0, 0.5),
+             ('Mg1', 'Mg2+', 0.31, 0.5, 0.27, 1), ('O1', 'O2-', 0.36, 0, 0.21, 1)]),
+        dict(Ca1=4, Sr1=4, Mg1=2, O1=2))
+    p = tmp_path / 'p2m.cif'
+    p.write_text(text)
+    assert not eir.engine.read_cif_structures(p)[0]['changed']
+
+
+def test_a_file_the_reading_stage_copies_keeps_its_uncertainty(tmp_path):
+    # any repair will do: here a bond list holding only placeholders. The
+    # uncertainty was looked up under the file's own path, not its copy's
+    r = run(tmp_path, sno2() + BONDS + 'Sn1 O1 ? ?\n')
+    ref = run(tmp_path, sno2(), name='ref.cif')
+    assert notes(r) and not notes(ref)
+    assert r.structure['gii_sigma'] == ref.structure['gii_sigma'] > 0

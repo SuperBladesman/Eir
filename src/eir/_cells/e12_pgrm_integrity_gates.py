@@ -2162,6 +2162,43 @@ def VALIDATE_PARSING(verbose=True):
                 f'{b[("V", 2.5, 6, "O")]}')
     _case(53, 'each kind of estimate carries its own band', _t53)
 
+    # ---- site-symmetry orders in the multiplicity column (#98) -----------
+    def _t54():
+        # cubic perovskite SrTiO3, P m -3 m, 48 operations. SHELXL writes
+        # the site-symmetry orders 48, 48 and 16 where 1, 1 and 3 belong
+        def _pv(sr, ti, o):
+            t = _parsing_cif('sto54', 3.905, 'P m -3 m',
+                             [('Sr1', 'Sr2+', 0, 0, 0, 1), ('Ti1', 'Ti4+', 0.5, 0.5, 0.5, 1),
+                              ('O1', 'O2-', 0.5, 0.5, 0, 1)],
+                             loop=[('Sr2+', 2), ('Ti4+', 4), ('O2-', -2)])
+            t = t.replace('_atom_site_occupancy\n',
+                          '_atom_site_occupancy\n_atom_site_symmetry_multiplicity\n')
+            for lab, m in (('Sr1', sr), ('Ti1', ti), ('O1', o)):
+                t = re.sub(rf'(?m)^({lab} .*)$', rf'\1 {m}', t)
+            return t
+        d = tempfile.mkdtemp()
+        out = []
+        try:
+            for k, ms in enumerate(((48, 48, 16), (1, 1, 3), (48, 48, 12))):
+                p = os.path.join(d, f'sto54_{k}.cif')
+                with open(p, 'w', encoding='utf-8') as f:
+                    f.write(_pv(*ms))
+                rec = read_cif_structures(p)[0]
+                with open(p, 'w', encoding='utf-8') as f:
+                    f.write(rec['text'])
+                out.append((rec['changed'], bool(site_orbit_check(p)[0]),
+                            deposited_site_multiplicities(p)[0]))
+        finally:
+            for f in os.listdir(d):
+                os.unlink(os.path.join(d, f))
+            os.rmdir(d)
+        right = {'Sr1': 1, 'Ti1': 1, 'O1': 3}
+        return (out[0] == (True, False, right) and out[1] == (False, False, right)
+                and out[2][:2] == (False, True),
+                f'(changed, P2, multiplicities): orders {out[0]}; '
+                f'multiplicities {out[1]}; one order wrong {out[2]}')
+    _case(54, 'site-symmetry orders read as such; one that is not is still P2', _t54)
+
     ok = all(results)
     if verbose:
         print()
