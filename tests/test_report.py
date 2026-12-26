@@ -8,7 +8,7 @@ def test_report_expunge(examples, tmp_path):
     html = p.read_text(encoding='utf-8')
     assert html.startswith('<!doctype html>')
     assert 'Cannot be right' in html
-    assert 'contact_below_measured_minimum' in html
+    assert 'polyhedron_below_measured_size' in html
     assert 'data:image/png;base64,' in html          # a polyhedron was drawn
     assert 'Geometry screens' in html
     assert 'engine ' + eir.ENGINE_VERSION in html

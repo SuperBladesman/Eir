@@ -1095,7 +1095,13 @@ _atom_site_occupancy
         flagged = sorted(str(x.get('site_label')) for x in r.get('sites', [])
                          if x.get('homopolar_unit'))
         return (bool(r.get('success')), r.get('homopolar_unit'),
-                r.get('anion_anion_min'), flagged)
+                r.get('anion_anion_min'), flagged,
+                str(r.get('near_contact')), str(r.get('near_contact_ions')))
+
+    def _at_bond(u, d):
+        # #116: a pair at a bond's length that is no unit is flagged, not G2
+        return (u[2] is None or u[2] >= ANION_ANION_MIN) and (
+            f'{d:.2f}' in u[4] and 'anions at a bond length' in u[5])
 
     # 35. A peroxide typed O(2-): BaO2 balances only with an O2 unit.
     try:
@@ -1112,17 +1118,17 @@ _atom_site_occupancy
            _ok35, _det35)
 
     # 36. The same O-O, 1.49 A, in a formula that balances (TiO2): a fault,
-    #     not a unit, and G2 still reads it.
+    #     not a unit. Until #116 G2 read it; now it is flagged (M16).
     try:
         _u36 = _unit_case(_cell35.format(cat='Ti', cv=4, x='O', xv=2,
                                          z=0.10956, occ=1.))
-        _ok36 = (_u36[0] and not _u36[1] and _u36[2] is not None
-                 and abs(_u36[2] - 1.49) < 0.01 and _u36[3] == [])
-        _det36 = (f'unit {_u36[1]!r} (want none); anion_anion_min '
-                  f'{_u36[2]} (want 1.49); flagged {_u36[3]}')
+        _ok36 = (_u36[0] and not _u36[1] and _at_bond(_u36, 1.49)
+                 and _u36[3] == [])
+        _det36 = (f'unit {_u36[1]!r} (want none); near contact '
+                  f'{_u36[4]} (want 1.49); flagged {_u36[3]}')
     except Exception as _x36:
         _ok36, _det36 = False, f'{type(_x36).__name__}: {_x36}'
-    report('36. the same O-O in a balanced formula stays a G2 contact',
+    report('36. the same O-O in a balanced formula is no unit, and is flagged',
            _ok36, _det36)
 
     # 37. Half-occupied N2 (as in LiN2, ICSD 25427): a unit whatever the
@@ -1214,8 +1220,8 @@ _atom_site_occupancy
                                 "Ba2 Ba2+ 0.5 0.75 0.75 1.\n"
                                 "Ba3 Ba2+ 0.6 0.0 0.75 1.\n")
         _ok42 = (_u42[0] and bool(_u42[1]) and 'O stated -1' in _u42[1]
-                 and _u42[2] is not None and abs(_u42[2] - 1.50) < 0.01)
-        _det42 = (f'unit {_u42[1]!r}; anion_anion_min {_u42[2]} (want '
+                 and _at_bond(_u42, 1.50))
+        _det42 = (f'unit {_u42[1]!r}; near contact {_u42[4]} (want '
                   f'1.50, the O(2-) pair)')
     except Exception as _x42:
         _ok42, _det42 = False, f'{type(_x42).__name__}: {_x42}'
@@ -1223,14 +1229,13 @@ _atom_site_occupancy
            _det42)
 
     # 43. A formula naming an element the model lacks (H not located): the
-    #     charge test is off, and Na2O2 typed O(2-) keeps its G2 contact.
+    #     charge test is off, and Na2O2 typed O(2-) has its O-O flagged.
     try:
         _u43 = _unit_case(_na2o2.replace(
             'loop_', "_chemical_formula_sum 'H4 Na2 O2'\nloop_", 1))
-        _ok43 = (_u43[0] and not _u43[1] and _u43[2] is not None
-                 and abs(_u43[2] - 1.47) < 0.01)
-        _det43 = (f'unit {_u43[1]!r} (want none); anion_anion_min '
-                  f'{_u43[2]} (want 1.47)')
+        _ok43 = _u43[0] and not _u43[1] and _at_bond(_u43, 1.47)
+        _det43 = (f'unit {_u43[1]!r} (want none); near contact '
+                  f'{_u43[4]} (want 1.47)')
     except Exception as _x43:
         _ok43, _det43 = False, f'{type(_x43).__name__}: {_x43}'
     report('43. the charge test needs every element of the formula', _ok43,
@@ -1239,7 +1244,7 @@ _atom_site_occupancy
     # 44. Atoms are counted by the multiplicity the file states: TiO2 on the
     #     test 35 cell, its O 0.0005 off the 4e position it names. Counted
     #     by images the O would be 16 and the formula anion-rich; counted as
-    #     stated it balances, so its 1.49 A O-O stays a G2 contact.
+    #     stated it balances, so its 1.49 A O-O is no unit.
     try:
         _u44 = _unit_case(_cell35.format(cat='Ti', cv=4, x='O', xv=2,
                                          z=0.10956, occ=1.).replace(
@@ -1247,10 +1252,9 @@ _atom_site_occupancy
             '_atom_site_type_symbol\n_atom_site_symmetry_multiplicity\n').replace(
             'Ti1 Ti4+ ', 'Ti1 Ti4+ 2 ').replace(
             'O1 O2- 0. 0. 0.10956', 'O1 O2- 4 0.0005 0. 0.10956'))
-        _ok44 = (_u44[0] and not _u44[1] and _u44[2] is not None
-                 and abs(_u44[2] - 1.49) < 0.01)
-        _det44 = (f'unit {_u44[1]!r} (want none); anion_anion_min '
-                  f'{_u44[2]} (want 1.49)')
+        _ok44 = _u44[0] and not _u44[1] and _at_bond(_u44, 1.49)
+        _det44 = (f'unit {_u44[1]!r} (want none); near contact '
+                  f'{_u44[4]} (want 1.49)')
     except Exception as _x44:
         _ok44, _det44 = False, f'{type(_x44).__name__}: {_x44}'
     report('44. atoms are counted by the multiplicity the file states',
