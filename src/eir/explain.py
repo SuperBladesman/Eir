@@ -279,6 +279,15 @@ def _reason_sentence(code, reason, site):
             'S\u00b2\u207b, N\u00b3\u207b), not the unit, so the sums of '
             'the ions bonded to it are not assessed; nothing is said about '
             'whether the entry is right.',
+        'covalent_contact':
+            'Two atoms that Eir took as ions of the same sign are bonded to '
+            'each other (the evidence names them): an S\u2013S, P\u2013P or '
+            'B\u2013B bond, a halogen oxyanion whose file gives no charges, or '
+            'a metal bonded to nitrogen or sulfur. Eir\u2019s bond valence '
+            'parameters do not describe such a bond, so nothing here is '
+            'assessed and nothing is said about whether the entry is right. '
+            'If the file gives no charges, stating them with --ox may be '
+            'enough.',
         'coordination_compound':
             'The structure holds a carbonyl, nitrosyl, cyanide or nitro '
             'ligand bonded to a metal. Eir\u2019s model is ionic and has no '

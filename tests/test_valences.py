@@ -218,3 +218,64 @@ def test_missing_bonds_at_an_assumed_valence_are_flagged_and_said(tmp_path):
     assert (r.tier, r.code) == ('FLAG', 'M15'), (r.code, r.evidence)
     ti = r.sites.set_index('element').loc['Ti']
     assert ti['pgrm_code'] == 'M15' and 'at CN 2, below the smallest' in ti['pgrm_evidence']
+
+
+# ---- #104: a covalent bond between ions of like sign is not a clash --------
+def s2o6(charge=None, d=2.10):
+    # one S2O6 unit, S-S = d, S-O 1.45 A, staggered, in a 10 A cube
+    import math
+    a, h, ax, rad = 10.0, 0.5, 0.35, 1.407
+    ts, to = (f'S{charge}+', 'O2-') if charge else ('S', 'O')
+    sites = [f'S{i + 1} {ts} 0.5 0.5 {round(h + sg * d / 2 / a, 5)} 1'
+             for i, sg in enumerate((-1, 1))]
+    n = 0
+    for sg, turn in ((-1, 0), (1, 60)):
+        for t in (0, 120, 240):
+            n += 1
+            x, y = (h + rad * f(math.radians(t + turn)) / a for f in (math.cos, math.sin))
+            sites.append(f'O{n} {to} {x:.5f} {y:.5f} {h + sg * (d / 2 + ax) / a:.5f} 1')
+    s = ['data_s2o6'] + [f'_cell_length_{x} {a}' for x in 'abc'] + [
+        f'_cell_angle_{x} 90' for x in ('alpha', 'beta', 'gamma')]
+    s.append("_symmetry_space_group_name_H-M 'P 1'")
+    if charge:
+        s += ['loop_', '_atom_type_symbol', '_atom_type_oxidation_number',
+              f'S{charge}+ {charge}', 'O2- -2']
+    s += ['loop_', '_atom_site_label', '_atom_site_type_symbol',
+          '_atom_site_fract_x', '_atom_site_fract_y', '_atom_site_fract_z',
+          '_atom_site_occupancy'] + sites
+    return '\n'.join(s) + '\n'
+
+
+@pytest.mark.parametrize('charge, d, tier, code', [
+    (None, 2.10, 'NOT_ASSESSED', 'R8'),     # nobody says these S repel
+    (5, 2.10, 'NOT_ASSESSED', 'R8'),        # dithionate: S(5+) has an electron
+    (6, 2.10, 'EXPUNGE', 'G5'),             # S(6+) has none
+    (5, 1.40, 'EXPUNGE', 'G5')])            # too short for any S-S bond
+def test_two_atoms_of_one_element_bonded_to_each_other(tmp_path, charge, d, tier, code):
+    r = run(tmp_path, s2o6(charge, d))
+    assert (r.tier, r.code) == (tier, code), (r.code, r.evidence)
+    if code == 'R8':
+        assert r.reason == 'covalent_contact' and 'S1-S2 2.100 A' in r.evidence
+
+
+@pytest.mark.parametrize('el, q, d, want', [
+    ('S', -2, 2.10, False), ('S', None, 2.10, True), ('S', -1, 2.10, True),
+    ('Te', -2, 2.75, False), ('N', -3, 1.45, False), ('P', -3, 2.20, False),
+    ('P', -2, 2.20, True)])
+def test_two_anions_with_full_octets_do_not_bond(el, q, d, want):
+    # charges the file states: S(2-) beside S(2-) is a clash
+    assert eir.engine.covalent_contact(el, q, el, q, d) is want
+
+
+def test_a_halogen_with_no_charge_beside_oxygen_is_not_a_clash(tmp_path):
+    # Without a charge Eir takes Cl as chloride, and read ClO4 as chloride
+    # and oxide 1.43 A apart. Given Cl=7 the group is assessed.
+    r = run(tmp_path, poly('Cl', 1.43, formula=True))
+    assert (r.tier, r.code) == ('NOT_ASSESSED', 'R8'), (r.code, r.evidence)
+    assert 'Cl1-O1 1.430 A' in r.evidence
+    r = run(tmp_path, poly('Cl', 1.43, formula=True), ox={'Ba': 1, 'Cl': 7, 'O': -2})
+    assert r.code not in ('R8', 'G2'), (r.code, r.evidence)
+    assert 'Cl' in set(r.sites['element'])
+    # 1.83 A is longer than any such bond, so it stays a clash
+    r = run(tmp_path, poly('Cl', 1.83, formula=True))
+    assert (r.tier, r.code) == ('EXPUNGE', 'G2'), (r.code, r.evidence)

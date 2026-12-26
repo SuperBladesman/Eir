@@ -6,6 +6,8 @@ Every surviving version of Eir, newest first, with UK dates. Each released versi
 
 ### Unreleased
 
+**A covalent bond between two ions of like sign is no longer read as a clash (#104).** The packing floors are for ions that repel, and G5 and G2 also applied them to atoms bonded to each other: the S–S of a dithionate, the P–P of a hypodiphosphate, the B–B of a borane, a metal and the N of an oxynitride whose file gives no charges, and the Cl–O bonds of a perchlorate whose Cl Eir took as chloride. A contact below its floor at 0.75 to 1.10 times the sum of the covalent radii (Cordero *et al.*, 2008, as gemmi carries them) is now a bond (up to 1.05 times for a halogen beside O or F), and the structure NOT_ASSESSED (R8, `covalent_contact`), unless the file states the highest valence for the atom that would bond, or a full octet for both (two S²⁻). Metal–metal contacts are judged as before. This takes up the first item of #45. Of the 291 random COD entries that were EXPUNGE before #100, 35 more now are not, all of them NOT_ASSESSED: on Claude's reading of each, 34 had been expunged wrongly and one could not be decided.
+
 **Ordinary disorder is no longer read as a clash (#102).** Three rules, each leaving the entry FLAG at best:
 
 - G6 judged a site's shortest contact even where it joined two partly filled positions the model never fills together (a zeolite's K at 0.35 with a water at 0.60, 1.38 Å away). It now judges the shortest contact that must sometimes be there (`min_bond_coexisting`), and a site with only the other kind is M11, `bond_between_alternatives`. G1, G2 and G5 have asked this since 2.0.46.
