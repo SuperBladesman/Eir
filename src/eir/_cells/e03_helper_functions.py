@@ -5102,6 +5102,71 @@ def homopolar_units(st, anion_set, stated=None, cation_valences=None,
     return out
 
 
+# #104: A COVALENT BOND BETWEEN TWO IONS OF LIKE SIGN IS NOT A CLASH.
+#
+# The packing floors are for ions that repel. Two that are bonded to each
+# other were judged on them all the same: the S-S of a dithionate, the P-P
+# of a hypodiphosphate and the B-B of a borane on G5, and the Cl-O bonds of a
+# perchlorate whose file states no charges, so that Eir takes Cl as chloride,
+# on G2. Of 291 random COD expulsions read by hand, 29 were of this kind, and
+# #100 uncovered more.
+#
+# A contact below its floor is read as a bond where
+#   * its length is between COVALENT_MIN and COVALENT_MAX times the sum of
+#     the two covalent radii, and
+#   * the file leaves room for it: one of the two is an element of
+#     COVALENT_MOST that is not stated at its highest valence. S(6+) has no
+#     electron left to bond with, so a sulfate's S beside another is still a
+#     clash; the S(5+) of a dithionate has one, the N(3+) of a nitrite bonds
+#     silver through its lone pair, and where the file states no charge, Eir,
+#     not the file, made the atom a cation. The same goes for Cl, Br or I
+#     beside O or F with no charge stated, which Eir made an anion.
+# So a file whose charges rule the bond out keeps both floors as they were.
+# Metal-metal contacts are never read as bonds. Two atoms bonded to one and
+# the same atom this way are set aside too (the O...O edge of the perchlorate,
+# the N...N of a dinitramide).
+#
+# Such a structure is NOT_ASSESSED (R8, covalent_contact), never passed: no
+# bond valence parameters describe these bonds, or the roles need stating.
+#
+# COVALENT RADII: Cordero et al., Dalton Trans. (2008) 2832, as gemmi carries
+# them (Element.covalent_r).
+# COVALENT_MIN, COVALENT_MAX: CHOSEN. N2, the shortest bond of the kind there
+# is, sits at 0.77 (1.098 A against 1.42), a perchlorate's Cl-O at 0.85, S-S
+# in dithionate and P-P in hypodiphosphate at 1.02. In the 36 COD entries of
+# the sample that the rule releases, the three shortest of each run from 0.86
+# to 1.08. Below the lower limit stay a disordered
+# ammonium's N-N at 1.04 A (0.74) and the S-Os at 1.43 A (0.57) of a file
+# that types its sulfate O as Os; above the upper one, a yttrium sulfate's
+# S-S at 2.35 A (1.12).
+COVALENT_MIN, COVALENT_MAX = 0.75, 1.10
+COVALENT_MOST = {'B': 3, 'C': 4, 'N': 5, 'Si': 4, 'P': 5, 'S': 6, 'As': 5,
+                 'Se': 6, 'Te': 6}
+_COVALENT_HALOGENS = frozenset({'Cl', 'Br', 'I'})
+_COVALENT_CONTACTS = {}     # str(cif path) -> {(label, label): distance}
+
+
+def covalent_contact(el1, v1, el2, v2, d):
+    """Is a contact of length d between two species Eir gives the same sign
+    a bond? v1 and v2 are the charges the file or the user states, or None.
+    See COVALENT_MIN (#104)."""
+    def _q(v):
+        try:
+            return float(v) or None
+        except (TypeError, ValueError):
+            return None
+    r = gemmi.Element(el1).covalent_r + gemmi.Element(el2).covalent_r
+    if not COVALENT_MIN * r <= d <= COVALENT_MAX * r:
+        return False
+    for a, qa, b in ((el1, _q(v1), el2), (el2, _q(v2), el1)):
+        if a in _COVALENT_HALOGENS and b in ('O', 'F') and qa is None:
+            return True
+        if (a in COVALENT_MOST and b not in ALWAYS_ANION
+                and (qa is None or qa < COVALENT_MOST[a] - 1e-6)):
+            return True
+    return False
+
+
 def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                          cation_valences=None):
     """
@@ -5168,6 +5233,8 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
     _ANION_CLOSE[str(cif_path)] = _close
     _slips = {}         # #102: see _OCCUPANCY_SLIPS
     _OCCUPANCY_SLIPS[str(cif_path)] = _slips
+    _covalent = {}      # #104: see _COVALENT_CONTACTS
+    _COVALENT_CONTACTS[str(cif_path)] = _covalent
     _short = {}         # #102: see _SHORTEST_COEXISTING
     _SHORTEST_COEXISTING[str(cif_path)] = _short
     _dnote = {}         # v2.0.49 (#50): (label, label) -> dopant note
@@ -5270,6 +5337,12 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                         _short[s.label] = [_dc, float(d[_k]), labs[_k],
                                            pocc0, float(poccs[_k])]
             same_class = (is_anion == el_is_anion)
+            # #104: the atoms of its own class this one is bonded to
+            _fl0 = ANION_ANION_MIN if el_is_anion else CATION_CATION_MIN
+            _cb = [int(_k) for _k in m[same_class[m] & (d[m] < _fl0)]
+                   if els[_k] not in CATION_FLOOR_EXCLUDED_ELEMENTS
+                   and covalent_contact(el, v0, els[_k], vals[_k],
+                                        float(d[_k]))]
             for idx in m:
                 if not same_class[idx]:
                     continue
@@ -5312,6 +5385,17 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                     if _sk not in _slips or dist < _slips[_sk][0]:
                         _slips[_sk] = (dist, pocc0 + float(poccs[idx]))
                     continue
+                # #104: a bond, or two atoms bonded to the same one
+                if dist < _floor and _cb:
+                    if int(idx) in _cb:
+                        _ck = tuple(sorted((s.label, labs[idx])))
+                        _covalent[_ck] = min(dist, _covalent.get(_ck, dist))
+                        continue
+                    if any(covalent_contact(
+                            els[_k], vals[_k], els[idx], vals[idx],
+                            float(_np.linalg.norm(P[_k] - P[idx])))
+                            for _k in _cb):
+                        continue
                 # v2.0.46: an edge of this anion's own polyanion, held short
                 # by the bonds to its centre, is not a packing contact
                 if (el_is_anion and dist < ANION_ANION_MIN and len(_cen)

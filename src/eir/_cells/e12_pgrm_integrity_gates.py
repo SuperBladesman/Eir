@@ -666,6 +666,12 @@ def classify_site(row, struct):
     # fault is still expunged; G2 no longer reads the unit's own bond.
     if _pgrm_has_value(_hu):
         return ('R8', 'homopolar_unit', str(_hu).strip())
+    # #104: two atoms Eir took as ions of like sign are bonded to each other.
+    # Asked of the whole structure, as R5 is: with the roles wrong, or a bond
+    # no parameter describes, none of its sums can be trusted.
+    _cvl = struct.get('covalent_contact')
+    if _pgrm_has_value(_cvl):
+        return ('R8', 'covalent_contact', str(_cvl).strip())
     if row.get('bvs') is None or _pgrm_f(row.get('bvs')) != _pgrm_f(row.get('bvs')):
         # v2.0.51 (#67): no valence stated and none to assume (an element
         # with no usual valence in Data/common_oxidation_states.json: Np, Pu,

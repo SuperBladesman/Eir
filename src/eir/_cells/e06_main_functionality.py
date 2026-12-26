@@ -5754,6 +5754,11 @@ def process_single_cif(file_path, user_oxidation_states=None):
                 for (_a, _b), (_d, _t) in
                 sorted(_sp.items(), key=lambda kv: kv[1][0])[:3]]
         results['occupancy_slip'] = '; '.join(_sl) or None
+        # #104: covalent bonds between ions of like sign, shortest first
+        _cvl = _COVALENT_CONTACTS.pop(str(file_path), None) or {}
+        results['covalent_contact'] = '; '.join(
+            f'{_a}-{_b} {_d:.3f} A' for (_a, _b), _d in
+            sorted(_cvl.items(), key=lambda kv: kv[1])[:3]) or None
         # #102: each cation's shortest contact to an anion it must sometimes
         # sit beside, and what its shortest bond is where that is another
         _sc = _SHORTEST_COEXISTING.pop(str(file_path), None) or {}
@@ -6608,6 +6613,7 @@ def batch_process_directory(directory_path):
                     'position_overfull_code': result.get(
                         'position_overfull_code'),                           # v2.0.49
                     'occupancy_slip': result.get('occupancy_slip'),  # #102
+                    'covalent_contact': result.get('covalent_contact'),  # #104
                     'position_occupancy_plausible': result.get(
                         'position_occupancy_plausible'),                     # v2.0.49
                     'anion_packing_plausible': result.get('anion_packing_plausible'),
