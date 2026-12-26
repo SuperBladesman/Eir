@@ -144,8 +144,8 @@ def _reason_sentence(code, reason, site):
             f'{_a_site(site)} has no coordinates, so nothing can be computed '
             f'for it.',
         'contact_below_physical_floor':
-            f'A contact to {ion}{at} is shorter than any chemical bond can '
-            f'be.',
+            f'A contact to {ion}{at} is shorter than a bond between the two '
+            f'can be.',
         'contact_below_measured_minimum':
             f'A bond to {ion}{at} is shorter, by more than 15%, than any '
             f'yet measured for that ion in that coordination.',
@@ -160,8 +160,8 @@ def _reason_sentence(code, reason, site):
             f'its two ends together in few cells. That is doubtful, not '
             f'impossible.',
         'contact_rarely_together':
-            f'A contact to {ion}{at} is shorter than any chemical bond can '
-            f'be, but the model fills both positions together in few cells, '
+            f'A contact to {ion}{at} is shorter than a bond between the two '
+            f'can be, but the model fills both positions together in few cells, '
             f'as the average of a disordered structure can.',
         'no_coordination_shell':
             f'{ion}{at} has no neighbours within the search radius, so it '

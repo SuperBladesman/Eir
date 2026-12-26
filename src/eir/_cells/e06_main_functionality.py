@@ -5778,7 +5778,8 @@ def process_single_cif(file_path, user_oxidation_states=None):
                 None if not _v or _v[0] is None else round(_v[0], 4))
             _s['min_bond_together'] = (                              # #116
                 None if not _v or _v[5] is None else round(_v[5], 4))
-            _s['min_bond_together_to'] = _v[6] if _v else None
+            # 'never' where no anion is beside it that often; None, not known
+            _s['min_bond_together_to'] = (_v[6] or 'never') if _v else None
             _s['shortest_bond_alternative'] = (
                 None if not _v or (_v[0] is not None and _v[0] <= _v[1] + 0.02)
                 else f"{_s.get('site_label')}-{_v[2]} {_v[1]:.3f} A, positions "

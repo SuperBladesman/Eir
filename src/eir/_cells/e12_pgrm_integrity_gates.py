@@ -96,7 +96,8 @@ IMPLAUSIBLE_MIN_RATIO = 0.85
 # an As(5+) written as As(3+) is not condemned for its charge, and nothing is
 # said where a valence of the element has not been measured at that CN. The
 # site and its ligand positions must be full and the ligands of one kind, or
-# the mean is not one polyhedron's, and the entry not marked non-ambient.
+# the mean is not one polyhedron's, and the file must not state a high
+# pressure.
 # CHOSEN: among the 4,040 full main sites of accepted entries in the two COD
 # samples the smallest ratio to the measured mean at the stated valence is
 # 0.897, and among 911 in the ICSD control set 0.938.
@@ -431,10 +432,11 @@ def _measured_cn_min(row):
     return min(cns) if cns else None
 
 
-def _least_mean(row):
-    """#116: the smallest mean bond length measured for this element at the
-    site's CN and with its one ligand, over all its valences; None where one of
-    them has no measurement at that CN. See IMPLAUSIBLE_MEAN_RATIO."""
+def _least(row, what):
+    """#116: the smallest 'mean' or 'min' bond length measured for this element
+    at the site's CN and with its one ligand, over all its valences. For the
+    mean, None where a valence has no measurement at that CN: see
+    IMPLAUSIBLE_MEAN_RATIO."""
     ligs, cn = _bl_ligands(row), _pgrm_f(row.get('cn'))
     if len(ligs) != 1 or cn != cn:
         return None
@@ -444,8 +446,10 @@ def _least_mean(row):
         if k[0] == row.get('element') and k[2] == ligs[0]:
             every.add(k[1])
             if k[3] == int(cn):
-                at[k[1]] = _pgrm_f(x.get('mean'))
-    return min(at.values()) if at and set(at) == every else None
+                at[k[1]] = _pgrm_f(x.get(what))
+    if not at or (what == 'mean' and set(at) != every):
+        return None
+    return min(at.values())
 
 
 def _bl_estimate(row):
@@ -540,20 +544,15 @@ def classify_site(row, struct):
 
     # ---- G : can the atoms be where it says? ----------------------------
     # #116: the shortest contact to an anion the model puts beside this site in
-    # at least 30% of cells (TOGETHER_MIN, CELL 1). Output from before #116 has
-    # no such column, and is judged on its shortest contact.
-    try:
-        _has_tog = 'min_bond_together' in row
-    except TypeError:
-        _has_tog = False
-    _tog = _pgrm_f(row.get('min_bond_together'), np.inf) if _has_tog else None
-    _rare = _to_h = None
-    if (_pgrm_is_false(row.get('contact_above_floor')) and _bl_ligands(row)
-            and set(_bl_ligands(row)) <= CATION_FLOOR_EXCLUDED_ELEMENTS):
-        _to_h = (f'{row.get("site_label") or row.get("element")}-H '
-                 f'{_pgrm_f(row.get("min_bond_length")):.3f} A: a covalent '
-                 f'bond, which no parameter describes')
-    elif _pgrm_is_false(row.get('contact_above_floor')):
+    # at least 30% of cells (TOGETHER_MIN, CELL 1): infinite where there is
+    # none, and None where that is not known (output from before #116, or a
+    # scan that failed), so that the site is judged on its shortest contact.
+    _tto = row.get('min_bond_together_to')
+    _tog = _pgrm_f(row.get('min_bond_together'))
+    if _tog != _tog:
+        _tog = np.inf if str(_tto) == 'never' else None
+    _rare = None
+    if _pgrm_is_false(row.get('contact_above_floor')):
         d = _pgrm_f(row.get('min_bond_length'))
         _cf = contact_floor(row.get("element"), ligands=row.get("ligand_types"))
         _g1 = f'shortest contact {d:.3f} A, floor {_cf} A'
@@ -562,9 +561,7 @@ def classify_site(row, struct):
         _rare = _g1
     # ... and by the size of the two atoms, whatever the shell Eir gave it. N-O
     # is left to the floor above: a nitrosyl's bond is often refined short.
-    _tto = row.get('min_bond_together_to')
-    if (_has_tog and np.isfinite(_tog) and _pgrm_has_value(_tto)
-            and _tto not in CATION_FLOOR_EXCLUDED_ELEMENTS
+    if (_tog is not None and np.isfinite(_tog) and _pgrm_has_value(_tto)
             and {row.get('element'), _tto} != {'N', 'O'}):
         _cf = sized_contact_floor(row.get("element"), _tto)
         if _tog < _cf:
@@ -603,11 +600,12 @@ def classify_site(row, struct):
         if _pgrm_is_false(row.get('is_dominant_species')):
             _minor = _g6                                             # #102
         elif not _assumed or row.get('element') in ONE_VALENCE_CATIONS:
-            # #116: condemned only where the bond is implausibly short and
-            # the model puts both ends there often enough
+            # #116: condemned only where the bond is implausibly short, at
+            # any valence measured, and the model puts both ends there often
+            # enough. A vanadyl's V=O is not wrong for being written V(3+)
+            _bm = _pgrm_f(row.get('bl_expected_min'))
             if ((_g6d if _tog is None else _tog)
-                    / _pgrm_f(row.get('bl_expected_min'))
-                    < IMPLAUSIBLE_MIN_RATIO):
+                    < IMPLAUSIBLE_MIN_RATIO * min(_bm, _least(row, 'min') or _bm)):
                 return ('G6', 'contact_below_measured_minimum', _g6)
             _shortish = _g6
         else:
@@ -622,8 +620,8 @@ def classify_site(row, struct):
             and _pgrm_f(row.get('occupancy'), 1.0) >= PGRM_FULL_OCC
             and not _pgrm_is_false(row.get('is_dominant_species'))
             and str(row.get('measurement_conditions') or 'unknown')
-            not in BOND_SIZE_NON_AMBIENT):
-        _lm = _least_mean(row)
+            not in ('high_P', 'high_T_high_P')):       # heat shortens no bond
+        _lm = _least(row, 'mean')
         if _lm and _mb < IMPLAUSIBLE_MEAN_RATIO * _lm:
             return ('G6', 'polyhedron_below_measured_size',
                     f'{row.get("element")} at CN {int(cn)}: mean bond '
@@ -740,6 +738,7 @@ def classify_site(row, struct):
         _acp = struct.get('anion_close_pairs')                       # #94
         return ('G2', 'anion_packing_impossible',
                 f'shortest anion-anion {aa:.3f} A, floor {_PGRM_ANION_FLOOR} A'
+                f' ({ANION_ANION_HARD} A between N, O and F)'
                 + (f'; {_acp}' if _pgrm_has_value(_acp) else ''))
     # v2.0.46: the floor depends on the pair (MONOVALENT_PAIR_MIN), so the
     # scan's verdict is read, with the contact that decided it. Results from
@@ -770,8 +769,6 @@ def classify_site(row, struct):
     _cvl = struct.get('covalent_contact')
     if _pgrm_has_value(_cvl):
         return ('R8', 'covalent_contact', str(_cvl).strip())
-    if _to_h:
-        return ('R8', 'covalent_contact', _to_h)                     # #116
     if row.get('bvs') is None or _pgrm_f(row.get('bvs')) != _pgrm_f(row.get('bvs')):
         # v2.0.51 (#67): no valence stated and none to assume (an element
         # with no usual valence in Data/common_oxidation_states.json: Np, Pu,
