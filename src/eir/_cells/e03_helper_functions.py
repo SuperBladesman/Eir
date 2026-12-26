@@ -5139,7 +5139,13 @@ def homopolar_units(st, anion_set, stated=None, cation_valences=None,
 # ammonium's N-N at 1.04 A (0.74) and the S-Os at 1.43 A (0.57) of a file
 # that types its sulfate O as Os; above the upper one, a yttrium sulfate's
 # S-S at 2.35 A (1.12).
+# COVALENT_HALOGEN_MAX: CHOSEN. The longest ordinary bond of the kind, the
+# Cl-O of Cl2O at 1.700 A (Herberich et al., J. Chem. Soc. A (1966) 336),
+# sits at 1.01; an aluminium chloride hydrate whose
+# coordinates put Cl 1.83 A from its water (COD 9016127) sits at 1.09, and
+# stays a clash.
 COVALENT_MIN, COVALENT_MAX = 0.75, 1.10
+COVALENT_HALOGEN_MAX = 1.05
 COVALENT_MOST = {'B': 3, 'C': 4, 'N': 5, 'Si': 4, 'P': 5, 'S': 6, 'As': 5,
                  'Se': 6, 'Te': 6}
 _COVALENT_HALOGENS = frozenset({'Cl', 'Br', 'I'})
@@ -5159,7 +5165,8 @@ def covalent_contact(el1, v1, el2, v2, d):
     if not COVALENT_MIN * r <= d <= COVALENT_MAX * r:
         return False
     for a, qa, b in ((el1, _q(v1), el2), (el2, _q(v2), el1)):
-        if a in _COVALENT_HALOGENS and b in ('O', 'F') and qa is None:
+        if (a in _COVALENT_HALOGENS and b in ('O', 'F') and qa is None
+                and d <= COVALENT_HALOGEN_MAX * r):
             return True
         if (a in COVALENT_MOST and b not in ALWAYS_ANION
                 and (qa is None or qa < COVALENT_MOST[a] - 1e-6)):

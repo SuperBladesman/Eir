@@ -267,3 +267,6 @@ def test_a_halogen_with_no_charge_beside_oxygen_is_not_a_clash(tmp_path):
     r = run(tmp_path, poly('Cl', 1.43, formula=True), ox={'Ba': 1, 'Cl': 7, 'O': -2})
     assert r.code not in ('R8', 'G2'), (r.code, r.evidence)
     assert 'Cl' in set(r.sites['element'])
+    # 1.83 A is longer than any such bond, so it stays a clash
+    r = run(tmp_path, poly('Cl', 1.83, formula=True))
+    assert (r.tier, r.code) == ('EXPUNGE', 'G2'), (r.code, r.evidence)
