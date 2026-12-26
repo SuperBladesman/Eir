@@ -898,3 +898,36 @@ def test_a_file_the_reading_stage_copies_keeps_its_uncertainty(tmp_path):
     ref = run(tmp_path, sno2(), name='ref.cif')
     assert notes(r) and not notes(ref)
     assert r.structure['gii_sigma'] == ref.structure['gii_sigma'] > 0
+
+
+# ---- atoms the file says it did not place (#108) -----------------------------
+def with_flags(dummy, extra=()):
+    """Rutile-type SnO2 with a calc_flag column and one more atom, which the
+    file flags as a dummy at -1, -1, -1 as COD files do."""
+    rows = ['Sn1 Sn4+ 2 0 0 0 1 d', 'O1 O2- 4 0.3056 0.3056 0 1 d', *extra]
+    if dummy:
+        rows.append(f'{dummy} 8 -1. -1. -1. 6. dum')
+    t = sno2().split('loop_\n_atom_site_label')[0]
+    return (t + 'loop_\n_atom_site_label\n_atom_site_type_symbol\n'
+            '_atom_site_symmetry_multiplicity\n_atom_site_fract_x\n'
+            '_atom_site_fract_y\n_atom_site_fract_z\n_atom_site_occupancy\n'
+            '_atom_site_calc_flag\n' + '\n'.join(rows) + '\n')
+
+
+def test_a_hydrogen_with_no_position_is_left_out_and_said(tmp_path):
+    r = run(tmp_path, with_flags('H1 H1+'))
+    assert (r.tier, r.code) == ('ACCEPT', '-'), (r.code, r.evidence)
+    assert 'left out H1: the file gives no position for it' in notes(r)
+    assert tin(r) == pytest.approx(tin(run(tmp_path, sno2(), name='r.cif')), abs=1e-3)
+
+
+def test_any_other_atom_with_no_position_stops_the_file(tmp_path):
+    r = run(tmp_path, with_flags('O2 O2-'))
+    assert (r.tier, r.code, r.reason) == ('NOT_ASSESSED', 'R1', 'atoms_not_placed')
+    assert 'no position for O2' in r.evidence, r.evidence
+
+
+def test_a_flag_on_every_atom_says_nothing(tmp_path):
+    t = with_flags(None).replace(' 1 d\n', ' 1 dum\n')
+    assert t.count('dum') == 2
+    assert run(tmp_path, t).tier == 'ACCEPT'
