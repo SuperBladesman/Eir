@@ -477,14 +477,85 @@ def test_a_mixed_site_summing_to_one_is_not_overfilled(tmp_path):
 
 
 def test_refined_occupancies_get_three_esds_and_fixed_ones_rounding(tmp_path):
-    # the same 1.03: within 3 combined esd of 0.90(1) + 0.13(1), over the
+    # the same 1.06: within 3 combined esd of 0.90(2) + 0.16(2), over the
     # 0.02 that rounding allows fixed values
-    ok = run(tmp_path, mgo([('Mg1', 'Mg2+', 0, 0, 0, '0.90(1)'),
-                            ('Ca1', 'Ca2+', 0, 0, 0, '0.13(1)'), OX]), name='a.cif')
+    ok = run(tmp_path, mgo([('Mg1', 'Mg2+', 0, 0, 0, '0.90(2)'),
+                            ('Ca1', 'Ca2+', 0, 0, 0, '0.16(2)'), OX]), name='a.cif')
     bad = run(tmp_path, mgo([('Mg1', 'Mg2+', 0, 0, 0, 0.90),
-                             ('Ca1', 'Ca2+', 0, 0, 0, 0.13), OX]), name='b.cif')
+                             ('Ca1', 'Ca2+', 0, 0, 0, 0.16), OX]), name='b.cif')
     assert ok.tier != 'EXPUNGE', (ok.code, ok.evidence)
     assert (bad.tier, bad.code) == ('EXPUNGE', 'G5'), bad.evidence
+
+
+# ---- #102: ordinary disorder is not a clash ---------------------------------
+def test_a_position_over_filled_by_a_slip_is_flagged(tmp_path):
+    # 1.03 with fixed values is over rounding, but not an atom out of place
+    r = run(tmp_path, mgo([('Mg1', 'Mg2+', 0, 0, 0, 0.90),
+                           ('Ca1', 'Ca2+', 0, 0, 0, 0.13), OX]))
+    assert (r.tier, r.code, r.reason) == (
+        'FLAG', 'M11', 'occupancies_slightly_over'), (r.code, r.evidence)
+    assert 'total occupancy 1.030' in r.evidence
+
+
+def close_oxygens(o7):
+    # an MgO6 octahedron (2.10 A) with a seventh O 1.8 A beyond the first
+    a, d, h = 9.0, 2.10 / 9.0, 0.5
+    o = [(h + d, h, h), (h - d, h, h), (h, h + d, h), (h, h - d, h), (h, h, h + d), (h, h, h - d)]
+    sites = [('Mg1', 'Mg2+', h, h, h, 1)]
+    sites += [(f'O{i + 1}', 'O2-', round(x, 5), round(y, 5), round(z, 5), 1)
+              for i, (x, y, z) in enumerate(o)]
+    sites += [('O7', 'O2-', round(h + 3.9 / a, 5), h, h, o7)]
+    return cif('slip', (a,) * 3 + (90,) * 3, 'P 1', sites, [('Mg2+', 2), ('O2-', -2)])
+
+
+@pytest.mark.parametrize('o2, code', [(0.03, 'M11'), (0.10, 'G2')])
+def test_a_close_pair_over_filled_by_a_slip_is_flagged(tmp_path, o2, code):
+    r = run(tmp_path, close_oxygens(o2))
+    s = r.structure
+    if code == 'G2':
+        assert (r.tier, r.code) == ('EXPUNGE', 'G2'), (r.code, r.evidence)
+        assert not str(s['occupancy_slip']).startswith('O1')
+    else:
+        assert (r.tier, r.code) == ('FLAG', 'M11'), (r.code, r.evidence)
+        assert '1.800 A apart, occupancies sum to 1.030' in str(s['occupancy_slip'])
+
+
+def k_and_water(k, w):
+    # K with six O at 2.95 A, and a seventh 1.50 A away on the diagonal
+    a, d, q = 9.0, 2.95 / 9.0, 1.5 / 3 ** 0.5 / 9.0
+    h = 0.5
+    o = [(h + d, h, h), (h - d, h, h), (h, h + d, h), (h, h - d, h), (h, h, h + d), (h, h, h - d)]
+    sites = [('K1', 'K1+', h, h, h, k)]
+    sites += [(f'O{i + 1}', 'O2-', round(x, 5), round(y, 5), round(z, 5), 1)
+              for i, (x, y, z) in enumerate(o)]
+    sites += [('O7', 'O2-', round(h + q, 5), round(h + q, 5), round(h + q, 5), w)]
+    return cif('kw', (a,) * 3 + (90,) * 3, 'P 1', sites, [('K1+', 1), ('O2-', -2)])
+
+
+def test_a_bond_between_alternatives_does_not_condemn(tmp_path):
+    # 0.35 and 0.60 can be filled one at a time (COD 4315582), 0.65 and 0.60
+    # cannot, and a K-O contact of 1.50 A that must sometimes be there is G6
+    r = run(tmp_path, k_and_water(0.35, 0.60), name='a.cif')
+    assert (r.tier, r.code, r.reason) == (
+        'FLAG', 'M11', 'bond_between_alternatives'), (r.code, r.evidence)
+    assert 'K1-O7 1.500 A' in r.evidence
+    r = run(tmp_path, k_and_water(0.65, 0.60), name='b.cif')
+    assert (r.tier, r.code) == ('EXPUNGE', 'G6'), (r.code, r.evidence)
+
+
+def test_a_minority_species_is_flagged_for_the_main_ones_bonds(tmp_path):
+    # Ca at 0.05 on Mg's position, 1.95 A from O: short for Ca, ordinary for Mg
+    r = run(tmp_path, cif('mgo', (3.90,) * 3 + (90,) * 3, 'F m -3 m',
+                          [('Mg1', 'Mg2+', 0, 0, 0, 0.95), ('Ca1', 'Ca2+', 0, 0, 0, 0.05), OX],
+                          [('Mg2+', 2), ('Ca2+', 2), ('O2-', -2)]))
+    assert (r.tier, r.code, r.reason) == (
+        'FLAG', 'M8', 'minority_contact_short'), (r.code, r.evidence)
+
+
+def test_a_hydrogen_written_at_the_oxygen_is_flagged(tmp_path):
+    r = run(tmp_path, mgo([MG, OX, ('H1', 'H1+', 0.5, 0.5, 0.5, 1)]))
+    assert (r.tier, r.code) == ('FLAG', 'M11'), (r.code, r.evidence)
+    assert 'H1 written at the position of O1' in r.evidence
 
 
 # ---- 2.0.49: a dopant on a mobile ion's position (#50) ----------------------

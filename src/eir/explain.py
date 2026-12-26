@@ -194,6 +194,20 @@ def _reason_sentence(code, reason, site):
             'ionic conductor often does. Read as positions never filled '
             'together, though the occupancies as refined sum to more than '
             'one; treat those occupancies with care.',
+        'bond_between_alternatives':
+            f'The shortest contact to {ion}{at} joins two partly filled '
+            f'positions that the model never fills together, so it is not a '
+            f'bond. The bond valence sum counts it all the same; treat the '
+            f'sum with care.',
+        'occupancies_slightly_over':
+            'Positions that share the same space hold slightly more than one '
+            'atom between them, by less than 5%, or a hydrogen is written at '
+            'another atom\u2019s position. The other atoms are where they '
+            'should be; the file needs putting right.',
+        'minority_contact_short':
+            f'A bond to {ion}{at} is shorter, by more than a tenth, than any '
+            f'yet measured for that ion, but the ion is a minority species at '
+            f'a position whose bonds its main species sets.',
         'no_bond_valence_parameters':
             f'There are no bond valence parameters for {ion}'
             + (f' bonded to {lig}' if lig else '')
