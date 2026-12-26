@@ -6,6 +6,10 @@ Every surviving version of Eir, newest first, with UK dates. Each released versi
 
 ### Unreleased
 
+**The mean bond length counts every bond (#114).** `avg_bond_length` was the mean of the distinct distances in a site's shell, whatever number of bonds each had. The Y of Y₂Ti₂O₇, with two bonds at 2.186 Å and six at 2.486 Å, read 2.336 Å where its mean is 2.411 Å. M10 and M14 compare that mean with Gagné's, which are over every bond. `shannon_diff` had the same fault. Both now weight each distance by its bonds. Sites whose bonds are all equal do not change, and nor do the bond valence sums, GII or the shortest bond.
+
+On 4,806 ICSD structures (1,254 pyrochlores, 938 perovskites, 1,881 spinels and 733 fluorites) the mean moves by 0.01 Å or more in 1,633, and three verdicts move, all spinels: ICSD 217851 (FLAG, M10 to M1), 83016 (FLAG M10 to ACCEPT_HETEROVALENT M3) and 84377 (ACCEPT_IMPRECISE M9 to FLAG M10). M10's limit of 2 standard deviations was fitted with the old mean. Measured again with the new one, the step is still at 2, so it stands. The legacy type-8 flag, which reads `shannon_diff` and decides no verdict, changes in 47 files.
+
 **gemmi 0.7.5 or later is required (#96).** Where a CIF gives its space group only by number, Eir sets it on gemmi's structure, and gemmi 0.6.x has no setter for that: with 0.6.7 the package would not import. `pyproject.toml` and `requirements.txt` asked for 0.6.5 or later; both now ask for 0.7.5, the oldest version tested. No results change.
 
 **Close anion pairs are reported (#94).** A new `anion_close_pairs` column says how many anion pairs lie under the packing floor, how many the alternatives rule sets aside as complementary, and, for pairs it cannot, the shortest one with the forced co-occupation (occupancy sum minus one). G2's evidence string carries the same text. Reporting only: no verdict, tier or threshold changes.

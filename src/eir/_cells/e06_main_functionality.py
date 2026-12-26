@@ -5404,11 +5404,16 @@ def process_single_cif(file_path, user_oxidation_states=None):
                             elem_data.get('shell_void_reference_max'),
                     }
 
-                    # Add Shannon-Prewitt data if available (unchanged)
+                    # Add Shannon-Prewitt data if available
                     if 'shannon_diffs' in elem_data and elem_data['shannon_diffs']:
-                        avg_shannon_diff = np.mean([s['percent_diff'] for s in elem_data['shannon_diffs']])
+                        # shannon_diffs holds one entry per distinct distance,
+                        # with the number of bonds at it. The mean is over the
+                        # bonds, as Gagne's are: Y in Y2Ti2O7 has two at 2.186 A
+                        # and six at 2.486 A, mean 2.411 A and not 2.336 A.
+                        _n_at = [s['bond_count'] for s in elem_data['shannon_diffs']]
+                        avg_shannon_diff = np.average([s['percent_diff'] for s in elem_data['shannon_diffs']], weights=_n_at)
                         site_result['shannon_diff'] = round(avg_shannon_diff, 2)
-                        site_result['avg_bond_length'] = round(np.mean([s['observed_distance'] for s in elem_data['shannon_diffs']]), 4)
+                        site_result['avg_bond_length'] = round(np.average([s['observed_distance'] for s in elem_data['shannon_diffs']], weights=_n_at), 4)
                         site_result['min_bond_length'] = round(min(s['observed_distance'] for s in elem_data['shannon_diffs']), 4)
                         site_result['shannon_source'] = elem_data.get('shannon_source')
 

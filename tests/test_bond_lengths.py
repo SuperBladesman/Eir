@@ -6,6 +6,7 @@ n_bonds, and references c and d were each other's (#51). Summed by source,
 the counts give each paper's published totals, which is how both were found.
 """
 import json
+import math
 from collections import defaultdict
 from pathlib import Path
 
@@ -175,3 +176,55 @@ def test_sn2_radius_follows_its_corrected_mean():
     table = json.loads((DATA / 'gagne_bond_lengths.json').read_text(encoding='utf-8'))
     o4 = radii['O']['-2']['4']
     assert radii['Sn']['2']['5'] == round(table['Sn']['2']['O']['5']['mean'] - o4, 3) == 1.071
+
+
+PYROCHLORE = """data_y2ti2o7
+_cell_length_a {a}
+_cell_length_b {a}
+_cell_length_c {a}
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+_symmetry_space_group_name_H-M 'F d -3 m:2'
+_space_group_IT_number 227
+loop_
+_atom_type_symbol
+_atom_type_oxidation_number
+Y3+ 3
+Ti4+ 4
+O2- -2
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+Y1 Y3+ 0.5 0.5 0.5 1
+Ti1 Ti4+ 0 0 0 1
+O1 O2- {x} 0.125 0.125 1
+O2 O2- 0.375 0.375 0.375 1
+"""
+
+
+def test_the_mean_bond_counts_every_bond(tmp_path):
+    """Gagné's means are over every bond of a polyhedron, and M10 and M14
+    compare a site's mean with them, so it has to be over every bond too.
+    The Y of Y2Ti2O7 has two bonds at 2.186 A and six at 2.486 A, a mean of
+    2.411 A. Until #114 each distinct distance counted once: 2.336 A."""
+    a, x = 10.095, 0.3285
+    p = tmp_path / 'y2ti2o7.cif'
+    p.write_text(PYROCHLORE.format(a=a, x=x))
+    r = eir.check(p)
+    site = r.sites[r.sites['element'] == 'Y'].iloc[0]
+    two = a * math.sqrt(3) / 8
+    six = a * math.sqrt((0.5 - x) ** 2 + 2 * 0.125 ** 2)
+    mean = (2 * two + 6 * six) / 8
+    assert six - two > 0.25                       # or the test shows nothing
+    assert (site['cn'], r.tier) == (8, 'ACCEPT')
+    assert site['avg_bond_length'] == pytest.approx(mean, abs=2e-4)
+    assert site['min_bond_length'] == pytest.approx(two, abs=2e-4)
+    assert site['bl_delta_mean'] == pytest.approx(
+        mean - site['bl_expected_mean'], abs=2e-4)
+    assert site['bond_size_z'] == pytest.approx(
+        (mean - site['bl_expected_mean']) / site['bl_expected_sd'], abs=5e-3)

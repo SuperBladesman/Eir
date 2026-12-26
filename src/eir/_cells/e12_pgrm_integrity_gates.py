@@ -103,6 +103,17 @@ MEASURED_MIN_SAMPLE = 50
 # Two-sided: too large is as wrong as too small, and the positive side behaves
 # the same (21% of sites between 0 and +1 sit above 0.2 v.u., 97% beyond +4).
 #
+# MEASURED AGAIN for #114, which put the mean bond over every bond where it had
+# counted each distinct distance once. 1313 sites with at least three peers, in
+# 4806 structures (these three families and the fluorites), 'outside' meaning
+# outside the range of all the peers:
+#
+#     |z| bin      0-0.5  0.5-1  1-1.5  1.5-2  2-2.5  2.5-3  3-4   4+
+#     old mean       12%    17%    19%    19%    47%    56%  73%  62%
+#     every bond     12%    19%    22%    25%    44%    50%  71%  62%
+#
+# The step is still at 2, so the limit stands.
+#
 # ICSD 160115, Y2Sn2O7: six Sn-O at 1.946 A against 2.054 +/- 0.024, a bond
 # valence sum of 6.00 against a formal 4, and six other determinations of the
 # same compound between 2.024 and 2.104 A.
