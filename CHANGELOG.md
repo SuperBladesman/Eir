@@ -6,6 +6,10 @@ Every surviving version of Eir, newest first, with UK dates. Each released versi
 
 ### Unreleased
 
+**The mean bond length counts every bond (#114).** `avg_bond_length` was the mean of the distinct distances in a site's shell, whatever number of bonds each had. The Y of Y₂Ti₂O₇, with two bonds at 2.186 Å and six at 2.486 Å, read 2.336 Å where its mean is 2.411 Å. M10 and M14 compare that mean with Gagné's, which are over every bond. `shannon_diff` had the same fault. Both now weight each distance by its bonds. Sites whose bonds are all equal do not change, and nor do the bond valence sums, GII or the shortest bond.
+
+On 4,806 ICSD structures (1,254 pyrochlores, 938 perovskites, 1,881 spinels and 733 fluorites) the mean moves by 0.01 Å or more in 1,633, and three verdicts move, all spinels: ICSD 217851 (FLAG, M10 to M1), 83016 (FLAG M10 to ACCEPT_HETEROVALENT M3) and 84377 (ACCEPT_IMPRECISE M9 to FLAG M10). M10's limit of 2 standard deviations was fitted with the old mean. Measured again with the new one, the step is still at 2, so it stands. The legacy type-8 flag, which reads `shannon_diff` and decides no verdict, changes in 47 files.
+
 **A lone pair is no longer read as a misplaced cation (#110).** G4 expunges a cation whose split shell is mended by moving it half a lattice vector, and a cation with a lone pair has a split shell where it stands. Moving the Te of Ag₂TeO₃ clears both failing screens and takes the GII from 0.047 to 1.522. A shift is now not supported where it leaves the GII more than three times what it was and above 0.5 v.u. (`SHIFT_GII_RATIO_MAX`, `SHIFT_GII_MAX`, both chosen; the one shift known to be right that raises the GII, in a CaTiO₃ entry, doubles it, to 0.42).
 
 - A shift that could not be tested is FLAG (M7, `split_shell_not_tested`), where it was EXPUNGE.
