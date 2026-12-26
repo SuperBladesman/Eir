@@ -819,14 +819,6 @@ def classify_site(row, struct):
             return ('M16', 'anions_close', str(_nrc).strip())
         return ('M11', 'anions_close_part_filled',
                 str(_nrc).strip() + '; the average of a disordered pair')
-    # ... and an edge set aside for its angle, where the sums do not bear the
-    # structure out (POLYHEDRON_GII_MAX, CELL 1)
-    _pye = struct.get('polyhedron_edges')
-    _gvl = _pgrm_f(struct.get('gii_recommended_value'))
-    if _pgrm_has_value(_pye) and _gvl == _gvl and _gvl > POLYHEDRON_GII_MAX:
-        return ('M16', 'anions_close',
-                f'{str(_pye).strip()}, limit {_PGRM_ANION_FLOOR} A; an '
-                f'ordinary angle, but the GII is {_gvl:.2f}')
 
     # v2.0.22 (4.1): the bond-valence distance screen, as an M FLAG.
     #

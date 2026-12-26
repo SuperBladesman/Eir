@@ -135,6 +135,10 @@ def _reason_sentence(code, reason, site):
             'nitrogen (a framework linker, an organic cation, a cyanide or '
             'a carbide\'s C2 unit). Those covalent bonds are outside what '
             'bond valence sums describe, so nothing in it is assessed.',
+        'atoms_not_placed':
+            'The file names atoms it gives no position for, so the structure '
+            'is incomplete and nothing in it is assessed. The evidence names '
+            'them.',
         'no_position':
             f'{_a_site(site)} has no coordinates, so nothing can be computed '
             f'for it.',
@@ -215,8 +219,9 @@ def _reason_sentence(code, reason, site):
             'models are like this, and so are some wrong coordinates.',
         'anions_close':
             'Two anions at the edge of a small cation\u2019s polyhedron are '
-            'closer together than is usual, and the angle they make at the '
-            'cation is rare in sound structures. Check their coordinates.',
+            'closer together than is usual. Sound structures have such '
+            'edges, and so do structures with an atom out of place; the '
+            'distance cannot say which this is. Check their coordinates.',
         'anions_close_part_filled':
             'Two anions are closer together than their electron clouds allow, '
             'but at least one of the positions is partly empty. A refined '
