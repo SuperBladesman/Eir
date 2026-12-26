@@ -5300,7 +5300,7 @@ def homopolar_units(st, anion_set, stated=None, cation_valences=None,
 # them (Element.covalent_r).
 # COVALENT_MIN, COVALENT_MAX: CHOSEN. N2, the shortest bond of the kind there
 # is, sits at 0.77 (1.098 A against 1.42), a perchlorate's Cl-O at 0.85, S-S
-# in dithionate and P-P in hypodiphosphate at 1.02. In the 36 COD entries of
+# in dithionate and P-P in hypodiphosphate at 1.02. In the 35 COD entries of
 # the sample that the rule releases, the three shortest of each run from 0.86
 # to 1.08. Below the lower limit stay a disordered
 # ammonium's N-N at 1.04 A (0.74) and the S-Os at 1.43 A (0.57) of a file
