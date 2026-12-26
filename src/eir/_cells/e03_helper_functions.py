@@ -4264,7 +4264,7 @@ OCC_ESD_K = 3.0
 #
 # So an over-fill of less than OVERFILL_SLIP_MAX - 1 is FLAG (M11), and said.
 # It is never passed: the model still needs its occupancies put right.
-# CHOSEN: 5%. Of the expulsions read by hand in the 2,000-entry sample, the
+# CHOSEN: 5%. Of the expulsions read one by one in the 2,000-entry sample, the
 # five with a total above 1.02 and under 1.05 that could be decided were all
 # wrong; the first sound ones sit at 1.05.
 OVERFILL_SLIP_MAX = 1.05
@@ -4286,7 +4286,11 @@ POSITION_TOL = 0.02           # A, two labels this close are one position
 
 def _position_occupancies(st, esd=None):
     """{label: (occupancy of its position, uncertainty)}, summed over every
-    label refined at the same coordinates or a symmetry image of them."""
+    label refined at the same coordinates or a symmetry image of them. A
+    hydrogen written at the position of an oxygen, a nitrogen or a halogen is
+    not counted there (#102): it says the atom is a water, a hydroxyl or an
+    ammonia, and fills nothing. On a cation's position it is a proton in the
+    cation's place, and counts."""
     import math as _m
     esd = esd or {}
     sites = list(st.sites)
@@ -4307,6 +4311,10 @@ def _position_occupancies(st, esd=None):
     for i, a in enumerate(sites):
         tot = var = 0.0
         for j, b in enumerate(sites):
+            if (i != j and b.element.name in CATION_FLOOR_EXCLUDED_ELEMENTS
+                    and (a.element.name in ALWAYS_ANION
+                         or a.element.name == 'N')):
+                continue
             if i == j or _same(a, b):
                 o = getattr(b, 'occ', None)
                 tot += 1.0 if o is None else float(o)

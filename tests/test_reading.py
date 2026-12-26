@@ -552,6 +552,19 @@ def test_a_minority_species_is_flagged_for_the_main_ones_bonds(tmp_path):
         'FLAG', 'M8', 'minority_contact_short'), (r.code, r.evidence)
 
 
+def test_a_hydrogen_on_a_split_water_does_not_make_it_a_clash(tmp_path):
+    # two half-water positions 1.0 A apart, a hydrogen written on each: the
+    # oxygens sum to 1.00, so they are alternatives whatever the hydrogens do
+    r = run(tmp_path, cif('split_w', (6.0,) * 3 + (90,) * 3, 'P 1',
+                          [('Ba1', 'Ba2+', 0, 0, 0, 1),
+                           ('O1', 'O2-', 0.5, 0.5, 0.4167, 0.5),
+                           ('H1', 'H1+', 0.5, 0.5, 0.4167, 1),
+                           ('O2', 'O2-', 0.5, 0.5, 0.5833, 0.5),
+                           ('H2', 'H1+', 0.5, 0.5, 0.5833, 1)],
+                          [('Ba2+', 2), ('O2-', -2), ('H1+', 1)]))
+    assert r.code != 'G2', r.evidence
+
+
 def test_a_hydrogen_written_at_the_oxygen_is_flagged(tmp_path):
     r = run(tmp_path, mgo([MG, OX, ('H1', 'H1+', 0.5, 0.5, 0.5, 1)]))
     assert (r.tier, r.code) == ('FLAG', 'M11'), (r.code, r.evidence)
