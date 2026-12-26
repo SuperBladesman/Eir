@@ -258,6 +258,15 @@ def test_two_atoms_of_one_element_bonded_to_each_other(tmp_path, charge, d, tier
         assert r.reason == 'covalent_contact' and 'S1-S2 2.100 A' in r.evidence
 
 
+@pytest.mark.parametrize('el, q, d, want', [
+    ('S', -2, 2.10, False), ('S', None, 2.10, True), ('S', -1, 2.10, True),
+    ('Te', -2, 2.75, False), ('N', -3, 1.45, False), ('P', -3, 2.20, False),
+    ('P', -2, 2.20, True)])
+def test_two_anions_with_full_octets_do_not_bond(el, q, d, want):
+    # charges the file states: S(2-) beside S(2-) is a clash
+    assert eir.engine.covalent_contact(el, q, el, q, d) is want
+
+
 def test_a_halogen_with_no_charge_beside_oxygen_is_not_a_clash(tmp_path):
     # Without a charge Eir takes Cl as chloride, and read ClO4 as chloride
     # and oxide 1.43 A apart. Given Cl=7 the group is assessed.

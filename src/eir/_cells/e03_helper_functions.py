@@ -4311,7 +4311,7 @@ OCC_ESD_K = 3.0
 #
 # So an over-fill of less than OVERFILL_SLIP_MAX - 1 is FLAG (M11), and said.
 # It is never passed: the model still needs its occupancies put right.
-# CHOSEN: 5%. Of the expulsions read by hand in the 2,000-entry sample, the
+# CHOSEN: 5%. Of the expulsions read one by one in the 2,000-entry sample, the
 # five with a total above 1.02 and under 1.05 that could be decided were all
 # wrong; the first sound ones sit at 1.05.
 OVERFILL_SLIP_MAX = 1.05
@@ -4333,7 +4333,11 @@ POSITION_TOL = 0.02           # A, two labels this close are one position
 
 def _position_occupancies(st, esd=None):
     """{label: (occupancy of its position, uncertainty)}, summed over every
-    label refined at the same coordinates or a symmetry image of them."""
+    label refined at the same coordinates or a symmetry image of them. A
+    hydrogen written at the position of an oxygen, a nitrogen or a halogen is
+    not counted there (#102): it says the atom is a water, a hydroxyl or an
+    ammonia, and fills nothing. On a cation's position it is a proton in the
+    cation's place, and counts."""
     import math as _m
     esd = esd or {}
     sites = list(st.sites)
@@ -4354,6 +4358,10 @@ def _position_occupancies(st, esd=None):
     for i, a in enumerate(sites):
         tot = var = 0.0
         for j, b in enumerate(sites):
+            if (i != j and b.element.name in CATION_FLOOR_EXCLUDED_ELEMENTS
+                    and (a.element.name in ALWAYS_ANION
+                         or a.element.name == 'N')):
+                continue
             if i == j or _same(a, b):
                 o = getattr(b, 'occ', None)
                 tot += 1.0 if o is None else float(o)
@@ -5271,7 +5279,7 @@ def homopolar_units(st, anion_set, stated=None, cation_valences=None,
 #   * the file leaves room for it: one of the two is an element of
 #     COVALENT_MOST that is not stated at its highest valence. S(6+) has no
 #     electron left to bond with, so a sulfate's S beside another is still a
-#     clash; the S(5+) of a dithionate has one, the N(3+) of a nitrite bonds
+#     clash, and so are two S(2-) (COVALENT_LEAST); the S(5+) of a dithionate has one, the N(3+) of a nitrite bonds
 #     silver through its lone pair, and where the file states no charge, Eir,
 #     not the file, made the atom a cation. The same goes for Cl, Br or I
 #     beside O or F with no charge stated, which Eir made an anion.
@@ -5302,6 +5310,11 @@ COVALENT_MIN, COVALENT_MAX = 0.75, 1.10
 COVALENT_HALOGEN_MAX = 1.05
 COVALENT_MOST = {'B': 3, 'C': 4, 'N': 5, 'Si': 4, 'P': 5, 'S': 6, 'As': 5,
                  'Se': 6, 'Te': 6}
+# The charge at which each has a full octet, and so no electron to pair with an
+# atom like itself: S(2-) beside S(2-) at 2.25 A is a clash, where the file
+# says that is what they are.
+COVALENT_LEAST = {'C': -4, 'N': -3, 'Si': -4, 'P': -3, 'S': -2, 'As': -3,
+                  'Se': -2, 'Te': -2}
 _COVALENT_HALOGENS = frozenset({'Cl', 'Br', 'I'})
 _COVALENT_CONTACTS = {}     # str(cif path) -> {(label, label): distance}
 
@@ -5317,6 +5330,9 @@ def covalent_contact(el1, v1, el2, v2, d):
             return None
     r = gemmi.Element(el1).covalent_r + gemmi.Element(el2).covalent_r
     if not COVALENT_MIN * r <= d <= COVALENT_MAX * r:
+        return False
+    if all(q is not None and q <= COVALENT_LEAST.get(e, -99) + 1e-6
+           for e, q in ((el1, _q(v1)), (el2, _q(v2)))):
         return False
     for a, qa, b in ((el1, _q(v1), el2), (el2, _q(v2), el1)):
         if (a in _COVALENT_HALOGENS and b in ('O', 'F') and qa is None
