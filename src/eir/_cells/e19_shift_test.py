@@ -52,15 +52,21 @@ def _shift_cif_text(cif_text, site_label, shift, note=None):
     """
     lines = cif_text.split('\n')
 
-    # locate the atom_site loop and the column order within it
+    # locate the atom_site loop and the column order within it. #110: the
+    # loop that holds the coordinates; the anisotropic displacements are
+    # _atom_site_ items too, and mineral files write them first.
     tags, start = [], None
     for i, ln in enumerate(lines):
         t = ln.strip()
+        if (t == 'loop_' and tags
+                and '_atom_site_fract_x' not in tags):
+            tags, start = [], None
         if t.startswith('_atom_site_'):
             if start is None or not tags:
                 start = i
             tags.append(t.split()[0])
-        elif tags and t and not t.startswith('_'):
+        elif (tags and t and not t.startswith('_')
+                and '_atom_site_fract_x' in tags):
             break
     if not tags:
         return cif_text, False
@@ -133,6 +139,25 @@ def _shift_cif_text(cif_text, site_label, shift, note=None):
     header += [f'# generated {datetime.now().isoformat(timespec="seconds")}',
                '# ---------------------------------------------------------']
     return '\n'.join(header + lines), True
+
+
+# #110: A SHIFT THAT RUINS THE BOND VALENCE SUMS EXPLAINS NOTHING.
+#
+# The screens decide a shift's verdict and the GII was only reported, because
+# of CaTiO3 (ICSD 209078): its shift is right and doubles the GII. But the
+# split shell the screen looks for is also what a lone pair does. Te(4+) in
+# Ag2TeO3 (COD 1509697) has three short bonds and three long ones; half a
+# lattice vector away it has six middling ones, which clears both failing
+# screens, and the GII goes from 0.047 to 1.522. Of 1,967 random COD entries
+# G4 expunged seven, all of them cations with a lone pair (S, Se, Te, Br, I)
+# in sound structures.
+#
+# A shift is therefore not supported where it leaves the GII more than
+# SHIFT_GII_RATIO_MAX times what it was and above SHIFT_GII_MAX. Both are
+# CHOSEN: CaTiO3 goes up 2.0 times, to 0.42, and the lone pairs 6.5 to 33
+# times, to 0.84 at least.
+SHIFT_GII_RATIO_MAX = 3.0
+SHIFT_GII_MAX = 0.50
 
 
 def test_proposed_shifts(dfq, cif_directory, output_dir=None, verbose=True):
@@ -211,6 +236,9 @@ def test_proposed_shifts(dfq, cif_directory, output_dir=None, verbose=True):
             # either way. Reporting this as an outcome is honest; calling it
             # marginal on a GII change is not.
             return 'not diagnostic'
+        if (gb is not None and ga > SHIFT_GII_MAX
+                and ga > SHIFT_GII_RATIO_MAX * gb):
+            return 'NOT supported'                                   # #110
         if after == 0:
             return 'strongly supported' if before >= 2 else 'supported'
         if after < before:
@@ -407,7 +435,9 @@ def test_proposed_shifts(dfq, cif_directory, output_dir=None, verbose=True):
         else:
             print(out['verdict'].value_counts().to_string())
 
-        dis = out[out.get('screens_gii_disagree', False) == True]
+        # #110: absent where no shift could be tested at all
+        dis = (out[out['screens_gii_disagree'] == True]
+               if 'screens_gii_disagree' in out else out.iloc[0:0])
         if len(dis):
             print()
             print(f'  SCREENS AND GII DISAGREE on {len(dis)} of {len(out)}:')
@@ -495,7 +525,7 @@ def apply_shift_verdicts(dfq, shift_results, structures_csv=None,
             _g4 = _st[_st["structure_pgrm_code"].astype(str).str.startswith("G4")
                       | _st["structure_pgrm_reason"].astype(str).isin(
                           ["cation_on_wrong_origin", "cation_position_suspect",
-                           "split_shell_cause_unknown",
+                           "split_shell_not_tested",
                            "split_shell_not_diagnostic"])]
             print()
             print("  PGRM re-classified with the tested verdicts:")

@@ -163,6 +163,10 @@ def _reason_sentence(code, reason, site):
             f'The first coordination shell of {ion}{at} is split in a way '
             f'that suggests a misplaced atom, but the cause could not be '
             f'established.',
+        'split_shell_not_tested':
+            f'The first coordination shell of {ion}{at} is split in a way '
+            f'that can mean a misplaced atom, but Eir could not test that by '
+            f'moving it; the evidence says why.',
         'split_shell_not_diagnostic':
             f'The first coordination shell of {ion}{at} is split, but '
             f'nothing else was failing, so testing a shifted position could '

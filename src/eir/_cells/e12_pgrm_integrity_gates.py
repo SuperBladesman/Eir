@@ -510,6 +510,7 @@ def classify_site(row, struct):
     # #102: the contact G6 judges is one the model must sometimes fill, at
     # the site's main species. Output from before #102 has no such column,
     # and is judged on its shortest contact.
+    _untested = None                                                 # #110
     _never = _minor = None
     _alt = row.get('shortest_bond_alternative')
     _g6d = _pgrm_f(row.get('min_bond_length'))
@@ -575,10 +576,13 @@ def classify_site(row, struct):
             # marginal or NOT supported: the split shell is real but the
             # origin hypothesis failed. Fall through to the packing floors,
             # which judge on the measurement rather than on a rejected claim.
-            if _sv in ('marginal', 'NOT supported', 'inconclusive'):
-                _fall_through = True
-            else:
-                return ('G4', 'split_shell_cause_unknown', _ev)
+            _fall_through = True
+            if _sv not in ('marginal', 'NOT supported', 'inconclusive'):
+                # #110: the test could not run, so nothing supports the
+                # shift. FLAG (M7), after the gates that measure
+                _untested = (
+                    f'first-shell spread {s0:.2f} -> {s1:.2f} at '
+                    f'{row.get("proposed_shift")}; {_sv}')
         if not _fall_through:
             return ('G4', 'cation_on_wrong_origin', _ev + '; not yet tested')
 
@@ -784,6 +788,10 @@ def classify_site(row, struct):
                     'is empty')
         return ('M11', 'mobile_ions_close',
                 _mobile + '; read as positions not filled together')
+
+    # #110: a split shell whose shift could not be tested
+    if _untested:
+        return ('M7', 'split_shell_not_tested', _untested)
 
     # #102: too short for a minority species, whose position the main one sizes
     if _minor:
