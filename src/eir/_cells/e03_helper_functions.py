@@ -799,7 +799,8 @@ def _unique_labels(lines):
 #
 # Hydrogen is left out and the notes say so, which is what a file that never
 # mentions its hydrogens gives. Any other atom missing leaves a structure
-# with a hole in it, and it is not read.
+# with a hole in it. It is not read, and eir.api, which knows the first words
+# of the error, reports it as NOT_ASSESSED: nothing in the file is wrong.
 def _dummy_atoms(lines):
     """(lines, notes, error): atoms the file flags as having no position."""
     roles = _cif_line_roles(lines)
@@ -822,7 +823,7 @@ def _dummy_atoms(lines):
     other = [r[li] for r in dummy if r not in hydrogen]
     if other:
         return lines, [], (
-            f'the file gives no position for {", ".join(other)} '
+            f'Not assessed: the file gives no position for {", ".join(other)} '
             f"(_atom_site_calc_flag 'dum'), so the structure is incomplete")
     body = ['loop_'] + [lines[k] for k in range(a + 1, b)
                         if roles[k] == 'loop_tag'] + [

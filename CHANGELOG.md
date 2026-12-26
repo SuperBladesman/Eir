@@ -6,7 +6,7 @@ Every surviving version of Eir, newest first, with UK dates. Each released versi
 
 ### Unreleased
 
-**An atom the file never placed is no longer read at a position (#108).** Some files name an atom whose position was not found, with `_atom_site_calc_flag` set to `dum` and coordinates of -1, -1, -1. Eir took them literally, so the entry contradicted its multiplicities (P2) or put several atoms at the origin (G5). The reading stage now leaves out such a hydrogen and says so in `cif_reading_notes`. Any other atom without a position leaves the structure incomplete, and the file is not read. Of 3,736 COD entries to hand, 15 hold such atoms.
+**An atom the file never placed is no longer read at a position (#108).** Some files name an atom whose position was not found, with `_atom_site_calc_flag` set to `dum` and coordinates of -1, -1, -1. Eir took them literally, so the entry contradicted its multiplicities (P2) or put several atoms at the origin (G5). The reading stage now leaves out such a hydrogen and says so in `cif_reading_notes`. Any other atom without a position leaves the structure incomplete, and the file is NOT_ASSESSED (R1, `atoms_not_placed`). Of 3,736 COD entries to hand, 15 hold such atoms.
 
 **The packing gates judge close pairs by more than one distance (#106).** G2 condemned any two anions under 2.35 Å and G5 any two cations under 2.40 Å, and sound structures come closer than both: the edges of an AsF₆⁻ ion or of edge-sharing AlO₅ and NbO₆ polyhedra, the boron atoms of ordinary borates, bonds between metals.
 

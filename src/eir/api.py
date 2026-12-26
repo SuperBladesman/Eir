@@ -40,6 +40,8 @@ _NOT_ASSESSED_FAILURES = (
     (_UNSUPPORTED_ANION, 'R1', 'unsupported_anion'),
     # engine 2.0.46, molecular_carbon: MOFs, organic cations, cyanides
     ('Not assessed: molecular carbon', 'R1', 'molecular_carbon'),
+    # #108: atoms the file flags as dummies, with no coordinates
+    ('Not assessed: the file gives no position', 'R1', 'atoms_not_placed'),
 )
 
 

@@ -923,7 +923,8 @@ def test_a_hydrogen_with_no_position_is_left_out_and_said(tmp_path):
 
 def test_any_other_atom_with_no_position_stops_the_file(tmp_path):
     r = run(tmp_path, with_flags('O2 O2-'))
-    assert not r.readable and 'no position for O2' in r.verdict(), r.verdict()
+    assert (r.tier, r.code, r.reason) == ('NOT_ASSESSED', 'R1', 'atoms_not_placed')
+    assert 'no position for O2' in r.evidence, r.evidence
 
 
 def test_a_flag_on_every_atom_says_nothing(tmp_path):
