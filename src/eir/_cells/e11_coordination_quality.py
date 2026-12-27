@@ -1761,13 +1761,16 @@ def _origin_not_stated(block, cif_path):
                 return v
         return ''
     name = _said('_space_group_name_H-M_alt', '_symmetry_space_group_name_H-M')
-    if (_said('_space_group_name_Hall', '_symmetry_space_group_name_Hall',
-              '_space_group_IT_coordinate_system_code')
+    if (_said('_space_group_name_Hall', '_symmetry_space_group_name_Hall')
             or ':' in name or name.upper().endswith((' S', ' Z'))):
         return ''
     st = load_structure(cif_path)
     sg = st.spacegroup
     if sg is None or sg.ext not in ('1', '2'):
+        return ''
+    # the code states the origin too, but gemmi does not read it
+    code = _said('_space_group_IT_coordinate_system_code')
+    if code[:1] == sg.ext:
         return ''
     other = next((g for g in gemmi.spacegroup_table()
                   if g.number == sg.number and g.hm == sg.hm
@@ -1811,8 +1814,11 @@ def _origin_not_stated(block, cif_path):
     read = _worst(sg)
     if read[0] >= 1.0 or _worst(other)[0] < 1.0:
         return ''
-    return (f'the file names {name or sg.hm}, which has two origins, and does '
-            f'not say which it uses; Eir reads origin {sg.ext}, which puts '
+    said = (f'gives origin {code[:1]} by its coordinate system code, which '
+            f'Eir does not read' if code[:1] in ('1', '2') else
+            'does not say which it uses')
+    return (f'the file names {name or sg.hm}, which has two origins, and '
+            f'{said}; Eir reads origin {sg.ext}, which puts '
             f'{read[1]} and {read[2]} {read[3]:.2f} A apart, and origin '
             f'{other.ext} gives no such contact')
 

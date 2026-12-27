@@ -794,7 +794,8 @@ def classify_site(row, struct):
         _acp = struct.get('anion_close_pairs')                       # #94
         return ('G2', 'anion_packing_impossible',
                 f'shortest anion-anion {aa:.3f} A, floor {_PGRM_ANION_FLOOR} A'
-                f' ({ANION_ANION_HARD} A between N, O and F)'
+                f' ({ANION_ANION_HARD} A between N, O and F, or '
+                f'{ANION_ANION_SQUEEZED} A in a cell too small for its cations)'
                 + (f'; {_acp}' if _pgrm_has_value(_acp) else ''))
     # v2.0.46: the floor depends on the pair (MONOVALENT_PAIR_MIN), so the
     # scan's verdict is read, with the contact that decided it. Results from

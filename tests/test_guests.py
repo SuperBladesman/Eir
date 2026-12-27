@@ -129,14 +129,64 @@ MOVED = {
     # the nitrate's oxygen gone from its nitrogen
     'NaNO3': ((5.07, 5.07, 16.82, 90, 90, 120), 'R -3 c',
               [('Na1', 'Na1+', 0, 0, 0, 1), ('N1', 'N5+', 0, 0, .25, 1), ('O1', 'O2-', .494, 0, .25, 1)],
-              [('Na1+', 1), ('N5+', 5)])}
+              [('Na1+', 1), ('N5+', 5)]),
+    # sanidine, Si and Al sharing the tetrahedra, OA2 0.37 A from the potassium
+    'sanidine': ((8.539, 13.015, 7.179, 90, 115.99, 90), 'C 1 2/m 1',
+                 [('K1', 'K1+', .2840, 0, .1373, 1), ('Si1', 'Si4+', .0097, .1850, .2233, .75),
+                  ('Al1', 'Al3+', .0097, .1850, .2233, .25), ('Si2', 'Si4+', .7089, .1178, .3444, .75),
+                  ('Al2', 'Al3+', .7089, .1178, .3444, .25), ('OA1', 'O2-', 0, .1459, 0, 1),
+                  ('OA2', 'O2-', .3300, 0, .1500, 1), ('OB', 'O2-', .8273, .1469, .2253, 1),
+                  ('OC', 'O2-', .0347, .3100, .2579, 1), ('OD', 'O2-', .1793, .1269, .4024, 1)],
+                 [('K1+', 1), ('Si4+', 4), ('Al3+', 3)])}
 
 
-@pytest.mark.parametrize('name', MOVED)
-def test_a_misplaced_atom_of_the_compound_is_no_guest(tmp_path, name):
+@pytest.mark.parametrize('name, charges', [(n, True) for n in MOVED] + [('K2SO4', False), ('gypsum', False)])
+def test_a_misplaced_atom_of_the_compound_is_no_guest(tmp_path, name, charges):
     cell, sg, s, q = MOVED[name]
-    r = run(tmp_path, cif('m', cell, sg, s, q + [('O2-', -2)]), name=name + '.cif')
+    t = cif('m', cell, sg, s, q + [('O2-', -2)])
+    if not charges:
+        t = cif('m', cell, sg, [(n, e.rstrip('+-0123456789'), *x) for n, e, *x in s])
+    r = run(tmp_path, t, name=name + '.cif')
     assert r.tier == 'EXPUNGE', (r.code, r.evidence)
+
+
+def test_an_octahedron_that_has_lost_a_ligand_is_seen(tmp_path):
+    # KTaO3 doubled along c, one oxygen of it 0.2 A from a potassium
+    a, s = 3.989, []
+    for k in (0, 1):
+        z = k / 2
+        s += [(f'K{k}', 'K1+', .5, .5, z + .25, 1), (f'Ta{k}', 'Ta5+', 0, 0, z, 1)]
+        s += [(f'O{k}{i}', 'O2-', *p, 1) for i, p in enumerate(((.5, 0, z), (0, .5, z), (0, 0, z + .25)))]
+    q = [('K1+', 1), ('Ta5+', 5), ('O2-', -2)]
+    good = run(tmp_path, cif('kt', (a, a, 2 * a) + R90, 'P 1', s, q), name='a.cif')
+    assert good.tier.startswith('ACCEPT'), (good.code, good.evidence)
+    s[2] = ('O00', 'O2-', .5, .5, round(.25 + 0.2 / (2 * a), 5), 1)
+    r = run(tmp_path, cif('kt', (a, a, 2 * a) + R90, 'P 1', s, q), name='b.cif')
+    assert r.tier == 'EXPUNGE', (r.code, r.evidence)
+
+
+@pytest.mark.parametrize('el, q, d', [('I', 5, 1.81), ('Se', 4, 1.70), ('N', 3, 1.25), ('S', 6, 1.47)])
+def test_a_lone_pair_is_no_missing_ligand(tmp_path, el, q, d):
+    # an iodate, a selenite, a nitrite and a sulfate, each with two waters
+    # 1.9 A apart
+    a, x = 9.0, d / 9.0
+    n = {'I': 3, 'Se': 3, 'N': 2, 'S': 4}[el]
+    dirs = {2: ((.888, 0, -.46), (-.888, 0, -.46)), 4: ((1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1)),
+            3: ((.92, 0, -.38), (-.46, .80, -.38), (-.46, -.80, -.38))}[n]
+    s = [('X1', f'{el}{q}+', .5, .5, .5, 1), ('K1', 'K1+', .5, .5, .95, 1)]
+    for k, v in enumerate(dirs, 1):
+        m = math.sqrt(sum(c * c for c in v))
+        s.append((f'O{k}', 'O2-', *(round(.5 + x * c / m, 5) for c in v), 1))
+    s += [('O8', 'O2-', .05, .05, .05, 1), ('O9', 'O2-', round(.05 + 1.9 / a, 5), .05, .05, 1)]
+    r = run(tmp_path, cif('lp', (a,) * 3 + R90, 'P 1', s, [(f'{el}{q}+', q), ('K1+', 1), ('O2-', -2)]))
+    assert (r.tier, r.reason) == ('FLAG', 'guest_contact'), (r.code, r.evidence)
+
+
+@pytest.mark.parametrize('d', [0.9, 1.6, 1.9])
+def test_an_ammonium_on_a_water_is_a_guest_on_a_guest(tmp_path, d):
+    n = ('N1', 'N3-', round(0.10 + d / 9.0, 5), 0.10, 0.10, 1)
+    r = run(tmp_path, hydrate([W1, n]).replace('K1+ 1\n', 'N3- -3\n'))
+    assert r.tier in ('FLAG', 'NOT_ASSESSED') and 'guests' in str(r.structure['near_contact_ions']), (r.code, r.evidence)
 
 
 def test_sound_gypsum_is_accepted(tmp_path):
@@ -144,11 +194,6 @@ def test_sound_gypsum_is_accepted(tmp_path):
     sound = [x if x[0] != 'O1' else ('O1', 'O2-', .9632, .1319, .5505, 1) for x in s]
     r = run(tmp_path, cif('g', cell, sg, sound, q + [('O2-', -2)]), name='g.cif')
     assert r.tier.startswith('ACCEPT'), (r.code, r.evidence)
-
-
-def test_the_smallest_coordination_measured():
-    assert E.smallest_measured_cn('S', 'O', 6) == 4
-    assert E.smallest_measured_cn('Xx', 'O') is None
 
 
 # ---- a position two species share --------------------------------------------
@@ -200,6 +245,24 @@ def test_a_hydrogen_off_its_axis_is_not_an_atom_off_its_position(tmp_path):
     assert r.tier.startswith('ACCEPT'), (r.code, r.evidence)
 
 
+# ---- 2.10 to 2.20 A between two oxygens ---------------------------------------
+@pytest.mark.parametrize('el', ['U', 'Pu', 'Th'])
+def test_a_short_pair_in_a_cell_too_small_is_condemned(tmp_path, el):
+    # a = 4.30 A for 5.4 to 5.6: O-O 2.15 A, and four times the valence on each cation
+    r = run(tmp_path, cif('mo2', (4.3,) * 3 + R90, 'F m -3 m',
+                          [('M1', f'{el}4+', 0, 0, 0, 1), ('O1', 'O2-', .25, .25, .25, 1)],
+                          [(f'{el}4+', 4), ('O2-', -2)]))
+    assert r.tier == 'EXPUNGE', (r.code, r.evidence)
+
+
+def test_a_short_pair_in_a_sound_cell_is_flagged(tmp_path):
+    # rutile TiO2 with u = 0.336 for 0.305: O-O 2.13 A across the shared edge
+    r = run(tmp_path, cif('tio2', (4.5937, 4.5937, 2.9587, 90, 90, 90), 'P 42/m n m',
+                          [('Ti1', 'Ti4+', 0, 0, 0, 1), ('O1', 'O2-', .336, .336, 0, 1)],
+                          [('Ti4+', 4), ('O2-', -2)]))
+    assert r.tier == 'FLAG' and 'O1-O1 2.13' in str(r.structure['near_contact']), (r.code, r.evidence)
+
+
 # ---- bonds the windows missed ------------------------------------------------
 def side_on(el, q, d, m_o=2.32):
     """A metal with two oxygens d apart, both m_o from it, and four others."""
@@ -227,8 +290,8 @@ def test_a_fluorite_in_a_small_cell_holds_no_peroxide(tmp_path):
     assert r.tier == 'EXPUNGE', (r.code, r.evidence)
 
 
-@pytest.mark.parametrize('d_f, tier', [(2.45, 'FLAG'), (2.10, 'EXPUNGE')])
-def test_a_dioxygenyl_is_bonded_to_nothing_else(tmp_path, d_f, tier):
+@pytest.mark.parametrize('d_f, read_as', [(2.45, 'anions at a bond length'), (2.10, 'guests')])
+def test_a_dioxygenyl_is_bonded_to_nothing_else(tmp_path, d_f, read_as):
     # O-O of 1.08 A in a fluoride, the nearest fluorine 2.45 A away as in
     # COD 1510147, or 2.10
     a = 9.0
@@ -238,7 +301,15 @@ def test_a_dioxygenyl_is_bonded_to_nothing_else(tmp_path, d_f, tier):
     s += [('O1', 'O', .5, .5, .5, 1), ('O2', 'O', .5, round(.5 + 1.08 / a, 5), .5, 1),
           ('F7', 'F', .5, round(.5 - d_f / a, 5), .5, 1)]
     r = run(tmp_path, cif('o2', (a,) * 3 + R90, 'P 1', s))
-    assert (r.tier == 'EXPUNGE') is (tier == 'EXPUNGE'), (r.code, r.evidence)
+    assert r.structure['near_contact_ions'] == read_as, (r.code, r.structure['near_contact_ions'])
+
+
+def test_a_dioxygenyl_on_a_fourfold_axis_is_one_too(tmp_path):
+    # its other oxygen is one neighbour, however many operations give it
+    m, z = 1.88 / 9.0, round(0.54 / 9.0, 5)
+    s = [('Nb1', 'Nb', 0, 0, 0, 1), ('F1', 'F', m, 0, 0, 1), ('F2', 'F', 0, 0, m, 1), ('O1', 'O', .5, .5, .5 - z, 1)]
+    r = run(tmp_path, cif('o2', (9.0,) * 3 + R90, 'P 4/m m m', s))
+    assert r.structure['near_contact_ions'] == 'anions at a bond length', (r.code, r.structure['near_contact_ions'])
 
 
 def nitrosonium(d, extra=()):
@@ -358,12 +429,18 @@ def test_a_stated_origin_is_taken_at_its_word(tmp_path):
 
 
 def test_a_coordinate_system_code_states_the_origin(tmp_path):
-    line = "_space_group_IT_coordinate_system_code '{}'\n"
-    out = []
+    out = {}
     for o in (1, 2):
-        t = anatase(o)
-        k = t.index('_cell_length_a')
-        r = run(tmp_path, t[:k] + line.format(3 - o) + t[k:], name=f'c{o}.cif')
-        out.append((r.tier, r.code))
-    # a file that states an origin and is wrong is no longer excused by #119
-    assert all('has two origins' not in str(x) for x in out) and ('EXPUNGE' in dict(out)), out
+        for code in (1, 2):
+            t = anatase(o)
+            k = t.index('_cell_length_a')
+            r = run(tmp_path, t[:k] + f"_space_group_IT_coordinate_system_code '{code}'\n" + t[k:],
+                    name=f'c{o}{code}.cif')
+            out[o, code] = r
+    # Eir reads origin 2: a file on it is read well whatever its code says
+    assert all(out[2, c].tier.startswith('ACCEPT') or out[2, c].tier == 'FLAG' for c in (1, 2)), out
+    # on origin 1 and saying so, it is not the file that is wrong
+    assert (out[1, 1].tier, out[1, 1].code) == ('NOT_ASSESSED', 'R7'), out[1, 1].evidence
+    assert 'gives origin 1 by its coordinate system code' in out[1, 1].evidence
+    # on origin 1 and saying 2, it is
+    assert out[1, 2].tier == 'EXPUNGE', (out[1, 2].code, out[1, 2].evidence)
