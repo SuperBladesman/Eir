@@ -11,8 +11,9 @@ E = eir.engine
 
 
 # ---- guests: water and loose ions around a compound --------------------------
-def hydrate(extra, a=9.0, p_o=1.54):
-    """An AlPO4-like pair of tetrahedra sharing O1, in an open cell."""
+def hydrate(extra, a=9.0, p_o=1.54, water=True):
+    """An AlPO4-like pair of tetrahedra sharing O1, in an open cell, with a
+    water that touches nothing."""
     h, t = 0.5, p_o / a / math.sqrt(3)
     al = 1.74 / a / math.sqrt(3)
     q = (h + t, h + t, h + t)                        # O1, between P and Al
@@ -24,6 +25,8 @@ def hydrate(extra, a=9.0, p_o=1.54):
          ('O6', 'O2-', c[0] - al, c[1] + al, c[2] + al, 1),
          ('O7', 'O2-', c[0] + al, c[1] + al, c[2] - al, 1)]
     s = [(n, e, *(round(v, 5) for v in (x, y, z)), o) for n, e, x, y, z, o in s + extra]
+    if water:
+        s.append(('O20', 'O2-', 0.10, 0.55, 0.12, 1))
     return cif('hyd', (a,) * 3 + (90,) * 3, 'P 1', s,
                [('P5+', 5), ('Al3+', 3), ('K1+', 1), ('O2-', -2)])
 
@@ -67,12 +70,23 @@ def test_an_ordinary_lithium_is_not_a_close_guest(tmp_path):
     assert 'guests' not in str(r.structure['near_contact_ions'])
 
 
+def test_a_lone_water_in_a_clash_is_no_sign_of_a_hydrate(tmp_path):
+    # no hydrogen in the file, and nothing else that passes for water
+    pair = [W1, beyond(W1, 1.90, 'O12', 'O2-')]
+    r = run(tmp_path, hydrate(pair, water=False), name='a.cif')
+    assert (r.tier, r.code) == ('EXPUNGE', 'G2'), (r.code, r.evidence)
+    # hydrogen in the formula says there is water
+    t = hydrate(pair, water=False).replace('_cell_length_a', "_chemical_formula_sum 'Al H4 O9 P'\n_cell_length_a", 1)
+    r = run(tmp_path, t, name='b.cif')
+    assert (r.tier, r.reason) == ('FLAG', 'guest_contact'), (r.code, r.evidence)
+
+
 def test_two_potassiums_beside_water_are_flagged_and_without_it_are_not(tmp_path):
     k = [('K1', 'K1+', 0.10, 0.10, 0.10, 1), ('K2', 'K1+', 0.10 + 1.6 / 9, 0.10, 0.10, 1)]
     water = ('O11', 'O2-', 0.10, 0.10, 0.10 + 2.8 / 9, 1)
     r = run(tmp_path, hydrate(k + [water]), name='a.cif')
     assert r.tier == 'FLAG' and 'K1-K2 1.600 A' in str(r.structure['near_contact']), (r.code, r.evidence)
-    r = run(tmp_path, hydrate(k), name='b.cif')
+    r = run(tmp_path, hydrate(k, water=False), name='b.cif')
     assert (r.tier, r.code) == ('EXPUNGE', 'G5'), (r.code, r.evidence)
 
 
@@ -130,6 +144,12 @@ MOVED = {
     'NaNO3': ((5.07, 5.07, 16.82, 90, 90, 120), 'R -3 c',
               [('Na1', 'Na1+', 0, 0, 0, 1), ('N1', 'N5+', 0, 0, .25, 1), ('O1', 'O2-', .494, 0, .25, 1)],
               [('Na1+', 1), ('N5+', 5)]),
+    # O2 of the chromate 0.35 A from K2: CrO3 is not short of valence for Cr(3+)
+    'K2CrO4': ((7.663, 10.391, 5.919) + R90, 'P n a m',
+               [('K1', 'K1+', .6655, .4140, .25, 1), ('K2', 'K1+', .9895, .6995, .25, 1),
+                ('Cr1', 'Cr6+', .2292, .4207, .25, 1), ('O1', 'O2-', .0145, .4207, .25, 1),
+                ('O2', 'O2-', .9895, .7332, .25, 1), ('O3', 'O2-', .3009, .3461, .0232, 1)],
+               [('K1+', 1), ('Cr6+', 6)]),
     # sanidine, Si and Al sharing the tetrahedra, OA2 0.37 A from the potassium
     'sanidine': ((8.539, 13.015, 7.179, 90, 115.99, 90), 'C 1 2/m 1',
                  [('K1', 'K1+', .2840, 0, .1373, 1), ('Si1', 'Si4+', .0097, .1850, .2233, .75),
@@ -140,7 +160,7 @@ MOVED = {
                  [('K1+', 1), ('Si4+', 4), ('Al3+', 3)])}
 
 
-@pytest.mark.parametrize('name, charges', [(n, True) for n in MOVED] + [('K2SO4', False), ('gypsum', False)])
+@pytest.mark.parametrize('name, charges', [(n, c) for n in MOVED for c in (True, False)])
 def test_a_misplaced_atom_of_the_compound_is_no_guest(tmp_path, name, charges):
     cell, sg, s, q = MOVED[name]
     t = cif('m', cell, sg, s, q + [('O2-', -2)])
@@ -177,7 +197,8 @@ def test_a_lone_pair_is_no_missing_ligand(tmp_path, el, q, d):
     for k, v in enumerate(dirs, 1):
         m = math.sqrt(sum(c * c for c in v))
         s.append((f'O{k}', 'O2-', *(round(.5 + x * c / m, 5) for c in v), 1))
-    s += [('O8', 'O2-', .05, .05, .05, 1), ('O9', 'O2-', round(.05 + 1.9 / a, 5), .05, .05, 1)]
+    s += [('O8', 'O2-', .05, .05, .05, 1), ('O9', 'O2-', round(.05 + 1.9 / a, 5), .05, .05, 1),
+          ('O10', 'O2-', .05, .5, .05, 1)]
     r = run(tmp_path, cif('lp', (a,) * 3 + R90, 'P 1', s, [(f'{el}{q}+', q), ('K1+', 1), ('O2-', -2)]))
     assert (r.tier, r.reason) == ('FLAG', 'guest_contact'), (r.code, r.evidence)
 
@@ -290,7 +311,7 @@ def test_a_fluorite_in_a_small_cell_holds_no_peroxide(tmp_path):
     assert r.tier == 'EXPUNGE', (r.code, r.evidence)
 
 
-@pytest.mark.parametrize('d_f, read_as', [(2.45, 'anions at a bond length'), (2.10, 'guests')])
+@pytest.mark.parametrize('d_f, read_as', [(2.45, 'anions at a bond length'), (2.10, None)])
 def test_a_dioxygenyl_is_bonded_to_nothing_else(tmp_path, d_f, read_as):
     # O-O of 1.08 A in a fluoride, the nearest fluorine 2.45 A away as in
     # COD 1510147, or 2.10
@@ -301,7 +322,8 @@ def test_a_dioxygenyl_is_bonded_to_nothing_else(tmp_path, d_f, read_as):
     s += [('O1', 'O', .5, .5, .5, 1), ('O2', 'O', .5, round(.5 + 1.08 / a, 5), .5, 1),
           ('F7', 'F', .5, round(.5 - d_f / a, 5), .5, 1)]
     r = run(tmp_path, cif('o2', (a,) * 3 + R90, 'P 1', s))
-    assert r.structure['near_contact_ions'] == read_as, (r.code, r.structure['near_contact_ions'])
+    assert (r.tier == 'EXPUNGE') is (read_as is None), (r.code, r.evidence)
+    assert read_as is None or r.structure['near_contact_ions'] == read_as
 
 
 def test_a_dioxygenyl_on_a_fourfold_axis_is_one_too(tmp_path):

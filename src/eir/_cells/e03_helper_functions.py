@@ -4461,7 +4461,10 @@ def anion_pair_verdict(el1, el2, d):
 # clashes are more than GUEST_SHARE_MAX of all, or what is no guest is less
 # than GUEST_HOST_MIN: then they are the compound, or there is none. Two
 # waters of a small hydrate are a third of its atoms, and Na and Cl half of
-# NaCl.2H2O.
+# NaCl.2H2O. Nor is it where the only atoms that pass for water are the ones
+# that clash, and the file has no hydrogen in its formula or among its atoms:
+# that is one oxygen of K2CrO4 out of place, not a hydrate. A bare nitrogen is
+# no sign of one, since a nitrate that has lost its oxygen leaves the same.
 #
 # An oxygen of the compound that has been put out of place can look like a
 # water: K2SO4 with one sulfate oxygen on a potassium, gypsum with one 0.5 A
@@ -4593,7 +4596,6 @@ def guest_labels(st, tot, anion_set=(), stated=None):
     for s, a in zip(sites, atoms):
         share[s.label] = share.get(s.label, 0.0) + a / whole
     out = {}
-    is_an = _np.array([s.element.name in anion_set for s in sites])
     pos = [tot.get(s.label, (o, 0))[0] for s, o in zip(sites, occ)]
 
     def _bonds(k):
@@ -5983,6 +5985,15 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                     p += o
         return min(p, full)
 
+    def _hydrated(st, form, clash):
+        """Is there sign of a water but for the atoms that clash: hydrogen in
+        the file, or another oxygen held as one? See GUEST_BOND_SUM_MAX."""
+        return (bool((form or set()) & {'H', 'D'}
+                     or {s.element.name for s in st.sites} & {'H', 'D'})
+                or any(s.element.name == 'O' and s.label not in clash
+                       and _gst['labels'].get(s.label) == 'water'
+                       for s in st.sites))
+
     def _guest_contact(st, tot, l1, e1, l2, e2, anion_set):
         """Is a clash between these two one that GUEST_BOND_SUM_MAX excuses?"""
         if 'labels' not in _gst:
@@ -6560,9 +6571,15 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
             aa = aa if aa is not None else aa2
             cc = cc if cc is not None else cc2
         # #120: what was set aside as a guest's, unless it is most of the
-        # atoms, and a position only guests over-fill
-        if _aside and sum(_gst['share'].get(x, 0.0) for x in {
-                x for k in _aside for x in k}) > GUEST_SHARE_MAX:
+        # atoms or there is no other sign of one, and a position only guests
+        # over-fill
+        _guilty = {x for k in _aside for x in k}
+        if _close_guests and not _hydrated(st, _form,
+                                           _guilty | _close_guests):
+            _close_guests.clear()
+        if _aside and (sum(_gst['share'].get(x, 0.0) for x in _guilty)
+                       > GUEST_SHARE_MAX
+                       or not _hydrated(st, _form, _guilty)):
             _close_guests.clear()
             for _k, _v in _aside.items():
                 if _v[0] == 'anions':
@@ -6584,7 +6601,8 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                 _gst['labels'], _gst['share'] = guest_labels(
                     st, _tot, _anion_set, _stated)
             for r in _pof:
-                if all(x in _gst['labels'] for x in r['labels']):
+                if (all(x in _gst['labels'] for x in r['labels'])
+                        and _hydrated(st, _form, r['labels'])):
                     r['slip'] = True
             _pof.sort(key=lambda r: r['slip'])
         _POLYANION_EDGE_MIN[str(cif_path)] = min(_edges) if _edges else None
