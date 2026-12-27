@@ -4352,8 +4352,8 @@ ANION_ANION_HARD = 2.10                 # A, #120 (2.20 in #116)
 # two oxygens of a nitrate or of a large cation, are that close in structures
 # that are otherwise sound. Three things still condemn such a pair:
 #
-#   * a small cation bonded to both, at an angle no sound structure has
-#     (POLYHEDRON_ANGLE_MIN), with both positions full. TbCrO3 with a shifted
+#   * a small cation bonded to both, at an angle almost no structure that Eir
+#     accepts has (POLYHEDRON_ANGLE_MIN), both positions full. TbCrO3 with a shifted
 #     oxygen (ICSD 85235), 2.19 A at 67 degrees, is one;
 #   * a cell too small for what is in it, where the median cation is
 #     over-bonded by OVERBONDED_ALL: UO2 with a = 4.3 A for 5.47, O-O 2.15 A;
@@ -4365,7 +4365,7 @@ ANION_ANION_HARD = 2.10                 # A, #120 (2.20 in #116)
 # sound. In them the median of bond valence sum to valence is 0.5 to 1.4, and
 # the most for any one full cation 1.7. In 24 of 25 structures whose cell was
 # shrunk by 10 to 20 % on purpose the median is 1.5 to 3.6. The angle takes
-# back seven of the 21, with polyhedra pinched as the chromium's in TbCrO3 is.
+# back six of the 21, with polyhedra pinched as the chromium's in TbCrO3 is.
 ANION_ANION_SQUEEZED = 2.20             # A
 OVERBONDED_ALL = 1.50                   # of the valence, the median cation
 OVERBONDED_ONE = 1.80                   # the same, any one full cation
@@ -6126,7 +6126,7 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
         def _held(d0, idx, dist):
             """'hf2' for the two F of an HF2(-) ion, 'edge' for what can be
             the edge of a small cation's polyhedron (polyhedron_edge), 'tight'
-            for an edge of one that no sound structure has."""
+            for one at an angle under the measured limits."""
             hold = []
             if HF2_EDGE_MIN <= dist and els[idx] == 'F':
                 for j in _np.where(is_h & (d0 <= HF2_BOND_MAX))[0]:
@@ -6148,7 +6148,7 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
             if any(polyhedron_edge(cn, b1, b2, dist, shared)
                    for cn, b1, b2, _ in hold):
                 return 'edge'
-            # #120: held, at an angle no sound structure has. A nonmetal that
+            # #120: held, under POLYHEDRON_ANGLE_MIN. A nonmetal that
             # is not one of the anions counts as a ligand here (the N of the
             # SF4N in COD 4104434), and a coordination number that was never
             # measured says nothing
