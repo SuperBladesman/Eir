@@ -276,6 +276,17 @@ def test_a_short_pair_in_a_cell_too_small_is_condemned(tmp_path, el):
     assert r.tier == 'EXPUNGE', (r.code, r.evidence)
 
 
+@pytest.mark.parametrize('x, tier', [(0.423, 'EXPUNGE'), (0.332, 'ACCEPT')])
+def test_a_pyrochlore_in_the_wrong_setting_is_condemned(tmp_path, x, tier):
+    # Pr2Zr2O7 with x(O1) for the setting that has Pr at the origin: O-O 2.17 A,
+    # Pr with 2.5 times its valence and Zr with a third of it
+    r = run(tmp_path, cif('pyr', (10.71,) * 3 + R90, 'F d -3 m :2',
+                          [('Pr1', 'Pr3+', .5, .5, .5, 1), ('Zr1', 'Zr4+', 0, 0, 0, 1),
+                           ('O1', 'O2-', x, .125, .125, 1), ('O2', 'O2-', .375, .375, .375, 1)],
+                          [('Pr3+', 3), ('Zr4+', 4), ('O2-', -2)]))
+    assert r.tier.startswith(tier), (r.code, r.evidence)
+
+
 def test_a_short_pair_in_a_sound_cell_is_flagged(tmp_path):
     # rutile TiO2 with u = 0.336 for 0.305: O-O 2.13 A across the shared edge
     r = run(tmp_path, cif('tio2', (4.5937, 4.5937, 2.9587, 90, 90, 90), 'P 42/m n m',

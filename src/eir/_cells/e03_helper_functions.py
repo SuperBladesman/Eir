@@ -4356,9 +4356,15 @@ ANION_ANION_HARD = 2.10                 # A, #120 (2.20 in #116)
 # the cations of bond valence sum to valence is 0.5 to 1.4 in those 21, and
 # 1.5 to 3.6 in 24 of 25 such structures whose cell was shrunk by 10 to 20 %
 # on purpose. So the pair condemns where the median is OVERBONDED_ALL or
-# more. CHOSEN.
+# more. Nor does it take the whole cell: ten ICSD pyrochlores whose oxygen
+# coordinate is given for the other setting have such a pair, a rare earth
+# with 1.9 to 2.6 times its valence and a B cation with a third of it. In the
+# 21 sound ones no cation that fills its position has more than 1.7 times,
+# alkalis and alkaline earths apart, so one with OVERBONDED_ONE is enough.
+# CHOSEN.
 ANION_ANION_SQUEEZED = 2.20             # A
 OVERBONDED_ALL = 1.50                   # of the valence, the median cation
+OVERBONDED_ONE = 1.80                   # the same, any one full cation
 FIRST_ROW_ANIONS = frozenset({'N', 'O', 'F'})
 BOND_WINDOW_MARGIN = 0.05               # A
 NITROGEN_OXYGEN_BOND = (1.10, 1.50)     # A
@@ -4554,11 +4560,19 @@ def cation_vectors(st, anion_set, stated=None):
     return out
 
 
-def squeezed(st, anion_set, stated=None):
-    """Is the cell too small for what is in it? See OVERBONDED_ALL."""
-    top = [min(v for _, v, _ in r[1]) for r in
-           cation_vectors(st, anion_set, stated) if r is not None and r[1]]
-    return bool(top) and sorted(top)[(len(top) - 1) // 2] >= OVERBONDED_ALL
+def squeezed(st, anion_set, stated=None, tot=None):
+    """Is the cell, or a cation's place in it, too small for what is there?
+    See OVERBONDED_ALL. tot: _position_occupancies."""
+    top = [(min(v for _, v, _ in r[1]), s) for s, r in zip(
+           st.sites, cation_vectors(st, anion_set, stated))
+           if r is not None and r[1]]
+    if not top:
+        return False
+    if sorted(v for v, _ in top)[(len(top) - 1) // 2] >= OVERBONDED_ALL:
+        return True
+    return any(v >= OVERBONDED_ONE and s.element.name not in GUEST_CATIONS
+               and (tot or {}).get(s.label, (s.occ, 0))[0] >= 0.95
+               for v, s in top)
 
 
 def guest_labels(st, tot, anion_set=(), stated=None):
@@ -6350,7 +6364,8 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                     if (_av == 'close' and dist < ANION_ANION_SQUEEZED
                             and {el, els[idx]} <= FIRST_ROW_ANIONS):
                         if 'squeezed' not in _gst:
-                            _gst['squeezed'] = squeezed(st, anion_set, _stated)
+                            _gst['squeezed'] = squeezed(
+                                st, anion_set, _stated, tot)
                         if _gst['squeezed']:
                             _av = 'implausible'
                     if (_av == 'implausible' and el == els[idx] == 'O'
