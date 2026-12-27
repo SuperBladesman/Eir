@@ -15,16 +15,17 @@ def test_accept(examples):
     assert r.run.notes == []        # engine 2.0.46 runs files with no ICSD code
 
 
-def test_missing_bonds_are_expunged(examples):
+def test_missing_bonds_are_flagged(examples):
     # Only the identity operator: the symmetry is never expanded, Ti is left
-    # with two oxygens and Sr with four. Engine 2.0.46 expunges it on G7.
+    # with two oxygens and Sr with four. Expunged on G7 until #116; missing
+    # atoms are doubt about the model, so it is FLAG on M17.
     p = examples / 'SrTiO3_refined.cif'
     p.write_text(p.read_text().replace(
         '_space_group_IT_number 221\n',
         '_space_group_IT_number 221\nloop_\n_space_group_symop_operation_xyz\n'
         'x,y,z\n'))
     r = eir.check(p, oxidation_states={'Sr': 2, 'Ti': 4, 'O': -2})
-    assert (r.tier, r.code) == ('EXPUNGE', 'G7')
+    assert (r.tier, r.code) == ('FLAG', 'M17')
     x = r.explanation()
     assert 'coordination' in x['failed_screens']
     assert x['screen_note'] is None         # the screen decided the verdict
@@ -59,8 +60,10 @@ def test_expunge(examples):
     r = eir.check(examples / 'MgO_wrong_cell.cif')
     assert r.tier == 'EXPUNGE'
     assert r.code == 'G6'
-    assert r.reason == 'contact_below_measured_minimum'
+    assert r.reason == 'polyhedron_below_measured_size'
+    assert 'mean bond 1.650 A against a measured mean of 2.089 A' in r.evidence
     x = r.explanation()
+    assert 'every bond' in x['reason']
     assert x['quote']['status'] == 'withheld'
     assert 'Do not quote' in r.verdict()
 

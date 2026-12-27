@@ -181,8 +181,10 @@ def test_a_noble_gas_guest_stays_out(tmp_path):
 def test_a_contact_judged_at_an_assumed_valence_is_flagged_not_expunged(tmp_path):
     # Mn(2+)-O has a measured minimum and Mn-O at 1.72 A is under 0.9 of it,
     # but Mn(5+) and Mn(7+) bond closer still: which one it is, only the file says.
+    # Stated, it is flagged for the bond itself (M8; EXPUNGE until #116).
     r = run(tmp_path, rocksalt('MnO small', 'stated'))
-    assert (r.tier, r.code) == ('EXPUNGE', 'G6'), (r.code, r.evidence)
+    assert (r.tier, r.code, r.reason) == (
+        'FLAG', 'M8', 'contact_short_of_measured'), (r.code, r.evidence)
     r = run(tmp_path, rocksalt('MnO small', 'absent'))
     assert (r.tier, r.code) == ('FLAG', 'M15'), (r.code, r.evidence)
     assert 'does not fit its surroundings' in r.evidence
@@ -213,7 +215,7 @@ def identity_only_srtio3(charges):
 
 def test_missing_bonds_at_an_assumed_valence_are_flagged_and_said(tmp_path):
     r = run(tmp_path, identity_only_srtio3(True))
-    assert (r.tier, r.code) == ('EXPUNGE', 'G7'), (r.code, r.evidence)
+    assert (r.tier, r.code) == ('FLAG', 'M17'), (r.code, r.evidence)
     r = run(tmp_path, identity_only_srtio3(False))
     assert (r.tier, r.code) == ('FLAG', 'M15'), (r.code, r.evidence)
     ti = r.sites.set_index('element').loc['Ti']
@@ -249,7 +251,7 @@ def s2o6(charge=None, d=2.10):
 @pytest.mark.parametrize('charge, d, tier, code', [
     (None, 2.10, 'NOT_ASSESSED', 'R8'),     # nobody says these S repel
     (5, 2.10, 'NOT_ASSESSED', 'R8'),        # dithionate: S(5+) has an electron
-    (6, 2.10, 'EXPUNGE', 'G5'),             # S(6+) has none
+    (6, 2.10, 'FLAG', 'M16'),               # S(6+) has none: the charge or the atom
     (5, 1.40, 'EXPUNGE', 'G5')])            # too short for any S-S bond
 def test_two_atoms_of_one_element_bonded_to_each_other(tmp_path, charge, d, tier, code):
     r = run(tmp_path, s2o6(charge, d))
