@@ -287,12 +287,17 @@ def test_a_pyrochlore_in_the_wrong_setting_is_condemned(tmp_path, x, tier):
     assert r.tier.startswith(tier), (r.code, r.evidence)
 
 
-def test_a_short_pair_in_a_sound_cell_is_flagged(tmp_path):
-    # rutile TiO2 with u = 0.336 for 0.305: O-O 2.13 A across the shared edge
-    r = run(tmp_path, cif('tio2', (4.5937, 4.5937, 2.9587, 90, 90, 90), 'P 42/m n m',
-                          [('Ti1', 'Ti4+', 0, 0, 0, 1), ('O1', 'O2-', .336, .336, 0, 1)],
-                          [('Ti4+', 4), ('O2-', -2)]))
-    assert r.tier == 'FLAG' and 'O1-O1 2.13' in str(r.structure['near_contact']), (r.code, r.evidence)
+@pytest.mark.parametrize('el, q, d, m_o, tier', [
+    ('Ti', 4, 2.15, 1.95, 'EXPUNGE'),               # 67 degrees, as in TbCrO3
+    ('U', 6, 2.15, 2.45, 'FLAG')])                  # 52 degrees on a large one
+def test_a_short_edge_on_a_small_cation_is_condemned(tmp_path, el, q, d, m_o, tier):
+    r = run(tmp_path, side_on(el, q, d, m_o))
+    assert r.tier == tier, (r.code, r.evidence)
+
+
+def test_a_short_pair_that_no_small_cation_holds_is_flagged(tmp_path):
+    r = run(tmp_path, hydrate([W1, beyond(W1, 2.15, 'O12', 'O2-')]))
+    assert r.tier == 'FLAG' and 'O11-O12 2.150 A' in str(r.structure['near_contact']), (r.code, r.evidence)
 
 
 # ---- bonds the windows missed ------------------------------------------------

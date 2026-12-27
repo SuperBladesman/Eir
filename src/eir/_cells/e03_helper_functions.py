@@ -4348,20 +4348,25 @@ def cation_hard_floor(el1, v1, el2, v2, d, filled=1.0):
 # These constants are CHOSEN, from the samples and the distances above.
 TOGETHER_MIN = 1.30                     # two positions' occupancies, total
 ANION_ANION_HARD = 2.10                 # A, #120 (2.20 in #116)
-# #120: BETWEEN 2.10 AND 2.20 A the distance alone does not say. Of the entries
-# read one by one, 21 sound ones have such a pair, at the edge of a small
-# polyhedron or in a coordinate that is a little out. So does a compound in a
-# cell too small for it: UO2 with a = 4.3 A for 5.47, O-O 2.15 A. There every
-# cation is over-bonded and not just the ones beside the pair. The median over
-# the cations of bond valence sum to valence is 0.5 to 1.4 in those 21, and
-# 1.5 to 3.6 in 24 of 25 such structures whose cell was shrunk by 10 to 20 %
-# on purpose. So the pair condemns where the median is OVERBONDED_ALL or
-# more. Nor does it take the whole cell: ten ICSD pyrochlores whose oxygen
-# coordinate is given for the other setting have such a pair, a rare earth
-# with 1.9 to 2.6 times its valence and a B cation with a third of it. In the
-# 21 sound ones no cation that fills its position has more than 1.7 times,
-# alkalis and alkaline earths apart, so one with OVERBONDED_ONE is enough.
-# CHOSEN.
+# #120: BETWEEN 2.10 AND 2.20 A the distance alone does not say. Two waters, or
+# two oxygens of a nitrate or of a large cation, are that close in structures
+# that are otherwise sound. Three things still condemn such a pair:
+#
+#   * a small cation bonded to both, at an angle no sound structure has
+#     (POLYHEDRON_ANGLE_MIN), with both positions full. TbCrO3 with a shifted
+#     oxygen (ICSD 85235), 2.19 A at 67 degrees, is one;
+#   * a cell too small for what is in it, where the median cation is
+#     over-bonded by OVERBONDED_ALL: UO2 with a = 4.3 A for 5.47, O-O 2.15 A;
+#   * one full cation, neither alkali nor alkaline earth, over-bonded by
+#     OVERBONDED_ONE: ten ICSD pyrochlores whose oxygen coordinate is given for
+#     the other setting, with a rare earth at 1.9 to 2.6 times its valence.
+#
+# CHOSEN. Of the entries read one by one, 21 with such a pair were judged
+# sound. In them the median of bond valence sum to valence is 0.5 to 1.4, and
+# the most for any one full cation 1.7. In 24 of 25 structures whose cell was
+# shrunk by 10 to 20 % on purpose the median is 1.5 to 3.6. The angle takes
+# back some of the 21, whose octahedra are as pinched as the chromium's in
+# TbCrO3.
 ANION_ANION_SQUEEZED = 2.20             # A
 OVERBONDED_ALL = 1.50                   # of the valence, the median cation
 OVERBONDED_ONE = 1.80                   # the same, any one full cation
@@ -6123,8 +6128,10 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                     hold.append((sh[1], float(d0[j]), b2, P[j]))
             shared = any(float(_np.linalg.norm(a[3] - b[3]))
                          >= MONOVALENT_PAIR_MIN for a in hold for b in hold)
-            return ('edge' if any(polyhedron_edge(cn, b1, b2, dist, shared)
-                                  for cn, b1, b2, _ in hold) else None)
+            if any(polyhedron_edge(cn, b1, b2, dist, shared)
+                   for cn, b1, b2, _ in hold):
+                return 'edge'
+            return 'tight' if hold else None                 # #120
 
         def _corner(d0, lab, idx):
             """Do two small cations share an anion bonded to both?"""
@@ -6351,7 +6358,7 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                     _pf = (dist >= ANION_ANION_PART_FILLED_MIN
                            and min(pocc0, float(poccs[idx]))
                            <= PART_FILLED_MAX + 1e-9)
-                    if _h or _pf:
+                    if _h == 'edge' or _pf:
                         _nk = tuple(sorted((s.label, labs[idx])))
                         if _nk not in _near or dist < _near[_nk][1]:
                             _near[_nk] = ('part-filled anions' if _pf
@@ -6363,10 +6370,13 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                     _av = anion_pair_verdict(el, els[idx], dist)
                     if (_av == 'close' and dist < ANION_ANION_SQUEEZED
                             and {el, els[idx]} <= FIRST_ROW_ANIONS):
-                        if 'squeezed' not in _gst:
+                        if (_h == 'tight' and min(pocc0, float(poccs[idx]))
+                                > PART_FILLED_MAX + 1e-9):
+                            _av = 'implausible'
+                        elif 'squeezed' not in _gst:
                             _gst['squeezed'] = squeezed(
                                 st, anion_set, _stated, tot)
-                        if _gst['squeezed']:
+                        if _gst.get('squeezed'):
                             _av = 'implausible'
                     if (_av == 'implausible' and el == els[idx] == 'O'
                             and HOMOPOLAR_WINDOWS['O'][1] < dist
