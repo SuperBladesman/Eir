@@ -6,6 +6,30 @@ Every surviving version of Eir, newest first, with UK dates. Each released versi
 
 ### Unreleased
 
+**Guests, near misses and bonds nobody has measured (#120).** All 270 entries that EXPUNGE condemned in three random samples of 2,000 COD entries were read one by one. 139 describe something that could not exist and 131 do not, and 28 that could not exist had been let through. These changes follow from that reading. None accepts an entry that was EXPUNGE.
+
+Now FLAG, where they were EXPUNGE:
+
+- **Guests.** Water, ammonium or a loose cation too close to another guest, or to an anion of the compound, is M16 (`guest_contact`). A guest is found by what holds it: an O or N with no bond but to hydrogen and to ions that hold it by charge alone, and under 0.5 v.u. from those; and, where there are such atoms, the alkali metals, the alkaline earths, Tl and Ag. A guest on one of the compound's own cations is still a clash, and so is one in a crystal that has no compound to hold it (`GUEST_BOND_SUM_MAX` and the constants beside it).
+- **O–O of 2.10 to 2.20 Å.** `ANION_ANION_HARD` is 2.10 Å. ICSD 85235 (TbCrO₃, O–O 2.19 Å, GII 0.005), Eir's standing example of a fault the GII cannot see, moves from EXPUNGE to FLAG with it.
+- **Positions over-filled by less than 30%** are M11, `occupancies_slightly_over`, as pairs of positions have been since #116 (`POSITION_OVERFILL_HARD`).
+- **A neighbour that meets only one of two species on a position.** N at 0.5 beside a position of Cu 0.5 and N 0.5 can always be there with the Cu. The packing scan now totals cations with cations and anions with anions.
+- **One atom written 0.02 to 0.05 Å from its own image** is one atom (M12, `off_special_position`), not two that clash.
+- **Bonds read as clashes:** O₂⁺ (O–O from 1.05 Å); two oxygens up to 2.00 Å apart on one actinide, a peroxide badly placed; NO⁺ refined at 0.85 to 1.05 Å (M16, `nitrosonium_short`); and the long bonds of an iodate or bromate whose file gives no charges.
+
+Now EXPUNGE, where they were not:
+
+- **A bond to oxygen more than 15% shorter than any measured for the element,** at any valence and coordination (G6, `contact_below_any_measured`). G6 needed 50 measured polyhedra of the same ion at the same coordination, so a wrong coordinate that gave the site an unusual coordination hid itself: Ga–O of 1.47 Å in COD 1010583, whose coordinates are given for another origin than the one the file states.
+- **One label with an occupancy of 1.30 or more** (#118). MgO with two oxygens on each site was ACCEPT.
+
+Also:
+
+- **G4 no longer blames a sound site** for a shift that clears some screens and makes the GII worse (`shift_verdict`). COD 7218127 is still EXPUNGE, on G2, for the O–O of 1.83 Å that is its fault.
+- **A space group with two origins, and a file that states neither** (#119): where the origin Eir reads puts atoms too close and the other does not, the entry is NOT_ASSESSED (R7).
+- **Five bond valence parameters are gone.** Ta⁴⁺–O, Ti²⁺–F, Ru³⁺–F, Pb⁴⁺–Br and Po⁴⁺–F rested on Brown's private communications, marked "unchecked" in bvparm2020, and imply bonds 0.26 to 0.45 Å longer than the ionic radii allow; rutile TaO₂ summed to about 12 v.u. The pairs are NOT_ASSESSED (R1). A new test holds every other parameter to 0.20 Å. The table has 1,507 entries.
+
+@@RESULTS@@
+
 **EXPUNGE now means physically implausible (#116).** It said the atoms cannot be where the file puts them, and was also given for doubt about a valence, a bond Eir does not model, a missing neighbour or a slightly over-full pair of positions. Those are now FLAG. Nothing that was EXPUNGE is accepted.
 
 - **How often both atoms are there.** G1, G2, G5 and G6 condemn a contact only where the two positions' occupancies total 1.30 or more, so that the model puts both atoms there in at least 30% of cells (`TOGETHER_MIN`). Below that the entry is FLAG (M11). Positions within 0.80 Å of each other are one split atom and are totalled together (`ONE_ATOM_REACH`). Two or more labels that fill one position more than 5% beyond one atom are still EXPUNGE.

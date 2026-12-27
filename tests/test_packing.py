@@ -61,9 +61,9 @@ def test_the_edge_of_a_hexafluoroarsenate_is_flagged_not_expunged(tmp_path):
 
 
 def test_a_cell_too_small_is_not_excused_by_its_angles(tmp_path):
-    # Nb-F is 1.88 A in NbF6(-). At 1.55 A the F-F edge is 2.192 A, under
-    # what condemns; at 1.64 A it is 2.319 A, and is flagged (#116)
-    r = run(tmp_path, hexafluoride('Nb', 1.55))
+    # Nb-F is 1.88 A in NbF6(-). At 1.48 A the F-F edge is 2.093 A, under
+    # what condemns (#120); at 1.64 A it is 2.319 A, and is flagged (#116)
+    r = run(tmp_path, hexafluoride('Nb', 1.48))
     assert (r.tier, r.code) == ('EXPUNGE', 'G2'), (r.code, r.evidence)
     r = run(tmp_path, hexafluoride('Nb', 1.64), name='b.cif')
     assert (r.tier, r.code, r.reason) == ('FLAG', 'M16', 'anions_close'), (r.code, r.evidence)
@@ -116,9 +116,10 @@ def two_oxygens(d, occ):
 
 
 @pytest.mark.parametrize('d, occ, near', [(2.25, 0.8, True), (2.25, 1.0, True),
-                                          (2.10, 0.8, False), (2.15, 1.0, False)])
+                                          (2.12, 1.0, True), (2.05, 0.8, False),
+                                          (2.08, 1.0, False)])
 def test_anions_between_the_two_limits_are_flagged(tmp_path, d, occ, near):
-    # 2.20 A condemns, 2.35 A is usual (#116)
+    # 2.10 A condemns (#120), 2.35 A is usual
     r = run(tmp_path, two_oxygens(d, occ))
     if near:
         assert r.tier not in ('EXPUNGE', 'ACCEPT'), (r.code, r.evidence)
@@ -142,11 +143,11 @@ def test_an_angle_never_makes_a_structure_acceptable(tmp_path):
 
 
 def split_axis(xy):
-    """BeO4 with an O-Be-O angle of 84 degrees, on the axis through xy."""
+    """BeO4 with an O-Be-O angle of 77 degrees, on the axis through xy."""
     x, y = xy
     return cif('beo4', (5.0, 5.0, 6.0, 90, 90, 120), 'P 3',
                [('Be1', 'Be2+', x, y, 0.3, 1), ('O1', 'O2-', x, y, 0.57333, 1),
-                ('O2', 'O2-', x + 0.2534, y, 0.126478, 1)],
+                ('O2', 'O2-', x + 0.2367, y, 0.110900, 1)],
                [('Be2+', 2), ('O2-', -2)])
 
 
@@ -193,7 +194,7 @@ def pyroborate(d):
 
 def test_two_borons_that_share_a_corner_are_not_close(tmp_path):
     r = run(tmp_path, pyroborate(2.33))
-    assert r.code not in ('G5', 'M16'), (r.code, r.evidence)
+    assert r.code != 'G5', (r.code, r.evidence)
     near = r.structure['near_contact']
     assert near is None or near != near or 'B1-B2' not in str(near)
 
@@ -215,9 +216,9 @@ def test_a_split_cation_is_not_two_cations_sharing_an_edge(tmp_path):
 
 # ---- #116: EXPUNGE is for the physically implausible ------------------------
 @pytest.mark.parametrize('el1, el2, d, want', [
-    ('O', 'O', 1.10, 'implausible'), ('O', 'O', 1.21, 'bond'),
+    ('O', 'O', 1.02, 'implausible'), ('O', 'O', 1.10, 'bond'), ('O', 'O', 1.21, 'bond'),
     ('O', 'O', 1.47, 'bond'), ('O', 'O', 1.64, 'bond'),
-    ('O', 'O', 1.80, 'implausible'), ('O', 'O', 2.19, 'implausible'),
+    ('O', 'O', 1.80, 'implausible'), ('O', 'O', 2.09, 'implausible'), ('O', 'O', 2.11, 'close'),
     ('O', 'O', 2.21, 'close'), ('F', 'O', 2.21, 'close'),
     ('N', 'O', 1.24, 'bond'), ('O', 'N', 1.60, 'implausible'),
     ('N', 'N', 1.17, 'bond'), ('N', 'N', 1.45, 'bond'), ('N', 'N', 1.70, 'implausible'),

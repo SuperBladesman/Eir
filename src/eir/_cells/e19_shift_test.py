@@ -160,6 +160,43 @@ SHIFT_GII_RATIO_MAX = 3.0
 SHIFT_GII_MAX = 0.50
 
 
+def shift_verdict(before, after, gb, ga):
+    """
+    Screens first, GII second.
+
+    The screens test the physical claim the proposal makes: that the ions
+    sit where the anion sublattice expects them. The GII is a derived index
+    that cannot distinguish a deficient coordination sphere from a sound
+    one, so it ranks within a screen outcome rather than across outcomes.
+    """
+    if ga is None:
+        return 'inconclusive'
+    if after > before:
+        # More screens failing than before is disqualifying however much
+        # the GII improved: the shift has moved the problem, not fixed it.
+        return 'NOT supported'
+    if before == 0 and after == 0:
+        # Nothing was failing, so the re-run cannot adjudicate the proposal
+        # either way. Reporting this as an outcome is honest; calling it
+        # marginal on a GII change is not.
+        return 'not diagnostic'
+    if (gb is not None and ga > SHIFT_GII_MAX
+            and ga > SHIFT_GII_RATIO_MAX * gb):
+        return 'NOT supported'                                   # #110
+    if after == 0:
+        return 'strongly supported' if before >= 2 else 'supported'
+    if after < before:
+        # #120: a shift that leaves some screens failing and makes the
+        # sums worse explains nothing. Moving the N of a sound nitrate
+        # took four failing screens to two and the GII from 0.95 to 1.45
+        # (COD 7218127), and G4 blamed the nitrate for an oxygen
+        # misplaced elsewhere in the cell.
+        return ('NOT supported' if gb is not None and ga > gb
+                else 'partially supported')
+    # after == before > 0: the shift changed nothing the screens can see
+    return 'marginal' if (gb is not None and ga < gb) else 'NOT supported'
+
+
 def test_proposed_shifts(dfq, cif_directory, output_dir=None, verbose=True):
     """
     Apply every proposed shift to a copy, re-analyse, and write the results.
@@ -215,36 +252,6 @@ def test_proposed_shifts(dfq, cif_directory, output_dir=None, verbose=True):
         """A float, or None. Distinguishes a genuine zero from a missing value."""
         x = pd.to_numeric(pd.Series([v]), errors='coerce').iloc[0]
         return None if x != x else float(x)
-
-    def _verdict(before, after, gb, ga):
-        """
-        Screens first, GII second.
-
-        The screens test the physical claim the proposal makes: that the ions
-        sit where the anion sublattice expects them. The GII is a derived index
-        that cannot distinguish a deficient coordination sphere from a sound
-        one, so it ranks within a screen outcome rather than across outcomes.
-        """
-        if ga is None:
-            return 'inconclusive'
-        if after > before:
-            # More screens failing than before is disqualifying however much
-            # the GII improved: the shift has moved the problem, not fixed it.
-            return 'NOT supported'
-        if before == 0 and after == 0:
-            # Nothing was failing, so the re-run cannot adjudicate the proposal
-            # either way. Reporting this as an outcome is honest; calling it
-            # marginal on a GII change is not.
-            return 'not diagnostic'
-        if (gb is not None and ga > SHIFT_GII_MAX
-                and ga > SHIFT_GII_RATIO_MAX * gb):
-            return 'NOT supported'                                   # #110
-        if after == 0:
-            return 'strongly supported' if before >= 2 else 'supported'
-        if after < before:
-            return 'partially supported'
-        # after == before > 0: the shift changed nothing the screens can see
-        return 'marginal' if (gb is not None and ga < gb) else 'NOT supported'
 
     print('=' * 78)
     print(f'TESTING {len(prop)} PROPOSED SHIFTS IN {prop["filename"].nunique()} STRUCTURES')
@@ -380,7 +387,7 @@ def test_proposed_shifts(dfq, cif_directory, output_dir=None, verbose=True):
                 1 for k in _SCREENS_AFTER if row.get(k) is False)
             row['n_screens_failed_before'] = n_screens_before
 
-            row['verdict'] = _verdict(n_screens_before,
+            row['verdict'] = shift_verdict(n_screens_before,
                                       row['n_screens_failed_after'], g0, g1)
 
             # Reported alongside the verdict, not folded into it. Where the

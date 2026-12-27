@@ -4307,15 +4307,18 @@ def cation_hard_floor(el1, v1, el2, v2, d, filled=1.0):
 #     and 11 undecided. So a gate condemns a pair only where the total is
 #     TOGETHER_MIN or more; below it the entry is FLAG (M11). One position
 #     that holds more than one atom's worth is another matter, whatever the
-#     excess: see OVERFILL_SLIP_MAX. Positions closer than ONE_ATOM_REACH,
+#     excess: see POSITION_OVERFILL_HARD. Positions closer than ONE_ATOM_REACH,
 #     nearer than any two atoms but hydrogen ever are (N2 is 1.10 A), are one
 #     split atom, so there the occupancies of all of them are totalled: three
 #     at 0.62 within 0.3 A are 1.86 atoms where one fits.
-#   * ANIONS AT 2.20 A OR MORE. The shortest edges of real polyhedra are 2.18
+#   * ANIONS AT 2.10 A OR MORE. The shortest edges of real polyhedra are 2.18
 #     to 2.25 A (POLYHEDRON_ANGLE_MIN), and from 2.20 to 2.35 A the full pairs
-#     read were 8 sound, 11 wrong and 10 undecided. ANION_ANION_HARD condemns
-#     two first-row anions below 2.20 A. Every larger anion keeps
-#     ANION_ANION_MIN, which is short for it already.
+#     read were 8 sound, 11 wrong and 10 undecided. ANION_ANION_HARD condemned
+#     two first-row anions below 2.20 A at first. Of the entries expunged for a
+#     pair at 2.10 to 2.20 A alone in three samples of 2,000 COD entries, 22
+#     had coordinates that are inaccurate and one an atom out of place (#120),
+#     so it is 2.10. Every larger anion keeps ANION_ANION_MIN, which is short
+#     for it already.
 #   * ANIONS AT THE LENGTH OF A BOND. O-O at 1.4 A is what a peroxide is. A
 #     file that writes it as two O(2-) has its charges wrong, or its atoms,
 #     and the distance cannot say which. HOMOPOLAR_WINDOWS gives the lengths,
@@ -4344,13 +4347,36 @@ def cation_hard_floor(el1, v1, el2, v2, d, filled=1.0):
 # is there to carry the verdict (#118).
 # These constants are CHOSEN, from the samples and the distances above.
 TOGETHER_MIN = 1.30                     # two positions' occupancies, total
-ANION_ANION_HARD = 2.20                 # A
+ANION_ANION_HARD = 2.10                 # A, #120 (2.20 in #116)
 FIRST_ROW_ANIONS = frozenset({'N', 'O', 'F'})
 BOND_WINDOW_MARGIN = 0.05               # A
 NITROGEN_OXYGEN_BOND = (1.10, 1.50)     # A
 UNLIKE_ANION_BOND = (0.80, 1.05)        # of the sum of the covalent radii
 BOND_PARTNERS_MAX = 6                   # as the F of an SF6 written as sulfide
 ONE_ATOM_REACH = 0.80                   # A
+# #120: THREE KINDS OF BOND THE WINDOWS ABOVE STILL READ AS A CLASH.
+#
+#   * The dioxygenyl ion, O2(+), has the shortest O-O bond there is, 1.12 A,
+#     and libration draws it in: 1.08 A in O2AuF6 (COD 1510147). So the O-O
+#     window opens at DIOXYGENYL_MIN.
+#   * A peroxide on an actinide. Uranyl peroxide cages hold dozens of them,
+#     and where the light atoms are poorly placed beside 28 to 60 uraniums
+#     some refine at 1.67 to 1.97 A (4103095, 4117344, 4516466). Two oxygens
+#     that close, both bonded to one actinide, are a peroxide badly placed:
+#     two O(2-) would subtend under 50 degrees there. FLAG up to
+#     PEROXIDE_STRETCH_MAX. On any other metal the same distance is an oxygen
+#     out of place (O-O 1.78 A on Ti, 4315113; 1.83 A on Ge, 7218127).
+#   * Nitrosonium, NO(+), 1.06 A, refined at 0.91 to 1.01 A (1526856,
+#     1535451) or written head to tail on two positions (7042270). See
+#     NITROSONIUM_BOND.
+#
+# CHOSEN, from the entries named.
+DIOXYGENYL_MIN = 1.05                   # A
+PEROXIDE_STRETCH_MAX = 2.00             # A
+PEROXIDE_HOLDERS = frozenset({'Th', 'Pa', 'U', 'Np', 'Pu', 'Am', 'Cm'})
+PEROXIDE_HELD_MAX = 2.70                # A, longest actinide-peroxide bond
+NITROSONIUM_BOND = (0.85, 1.05)         # A, from what G1 calls no bond
+NITROSONIUM_ALONE = 1.60                # A, no other atom nearer than this
 
 
 def _like_anion_bond(el):
@@ -4360,7 +4386,7 @@ def _like_anion_bond(el):
     if el not in HOMOPOLAR_WINDOWS:
         return None
     lo, hi = HOMOPOLAR_WINDOWS[el]
-    return (lo - BOND_WINDOW_MARGIN,
+    return (DIOXYGENYL_MIN if el == 'O' else lo - BOND_WINDOW_MARGIN,
             1.50 if el == 'N' else hi + BOND_WINDOW_MARGIN)
 
 
@@ -4384,6 +4410,157 @@ def anion_pair_verdict(el1, el2, d):
     hard = (ANION_ANION_HARD if el1 in FIRST_ROW_ANIONS
             and el2 in FIRST_ROW_ANIONS else ANION_ANION_MIN)
     return 'implausible' if d < hard else 'close'
+
+
+# #120: A GUEST IN THE WRONG PLACE LEAVES THE COMPOUND STANDING.
+#
+# The hydrates of large clusters, zeolites and layered hydroxides hold water,
+# ammonium and loose cations that a refinement places badly: two waters 1.9 A
+# apart, a caesium 1.1 A from a water. EXPUNGE says the crystal could not
+# exist as written, and there the compound could; the file is wrong about
+# what fills its holes. Of the 270 entries expunged in three samples of 2,000
+# COD entries, 71 were like this (NRM, 27 December 2026: flag them).
+#
+# A guest is found by what holds it, not by its name:
+#
+#   * an O or an N that no atom but hydrogen bonds to (GUEST_BOND_RATIO of the
+#     covalent radii, two positions the model fills together), leaving aside
+#     the cations that hold a ligand by charge alone (CHARGE_ONLY), and whose
+#     bond valence from those is under GUEST_BOND_SUM_MAX. The O of a water
+#     takes about 0.4 v.u. from its cations and an oxide's takes 2, so an
+#     oxygen put wrongly in BaO or La2O3 is no guest;
+#   * where such atoms are at least GUEST_PRESENT_MIN of the atoms, the alkali
+#     metals, Tl and Ag, and Mg, Ca, Sr and Ba on a position at least a tenth
+#     empty, as in the channels of a zeolite. A full one is the compound's own,
+#     as the Ca of gypsum is. In a crystal with neither water nor ammonium all
+#     of them are: the split M4 site of an amphibole, both halves written full,
+#     stays EXPUNGE.
+#
+# A clash is set aside, and FLAG (M16, guest_contact), where both atoms are
+# guests, or one is and the other is an anion of the compound. A guest on one
+# of the compound's cations is not: that is a ligand out of place, as the
+# oxygen 0.52 A from the uranium of COD 9004587, or 1.02 A from the sulfur of
+# a sulfate (9000863). Nor is anything set aside where the atoms in such
+# clashes are more than GUEST_SHARE_MAX of all, or what is no guest is less
+# than GUEST_HOST_MIN: then they are the compound, or there is none.
+#
+# CHOSEN, on the first two samples: 44 of 88 wrong expulsions set aside and
+# one of 93 sound ones. In the third, not used to choose them, 16 of 43 and
+# none of 46. Limits of 0.5 to 1.0 v.u. and 0.2 to 1 of the atoms give the
+# same to within a few entries. These counts are from a prototype outside Eir.
+GUEST_BOND_SUM_MAX = 0.50               # v.u.
+GUEST_BOND_RATIO = (0.75, 1.22)         # of the sum of the covalent radii
+GUEST_HALOGEN_RATIO = 1.15              # the same, to a halogen
+GUEST_PRESENT_MIN = 0.015               # of the atoms but hydrogen
+GUEST_SHARE_MAX = 0.50
+GUEST_HOST_MIN = 0.20
+GUEST_REACH = 3.4                       # A
+GUEST_SHORT_BOND = 0.85                 # as IMPLAUSIBLE_MIN_RATIO (CELL 12)
+GUEST_CATIONS = {'Li': 1, 'Na': 1, 'K': 1, 'Rb': 1, 'Cs': 1, 'Tl': 1, 'Ag': 1,
+                 'Mg': 2, 'Ca': 2, 'Sr': 2, 'Ba': 2}
+CHARGE_ONLY = {**GUEST_CATIONS, **{e: 3 for e in (
+    'Y', 'La', 'Ce', 'Pr', 'Nd', 'Sm', 'Eu', 'Gd', 'Tb', 'Dy', 'Ho', 'Er',
+    'Tm', 'Yb', 'Lu')}}
+
+
+def guest_labels(st, tot):
+    """({label: 'water' or 'ion'}, {label: its share of the atoms}) for the
+    guests of a structure, hydrogen left out throughout; see
+    GUEST_BOND_SUM_MAX (#120). tot: _position_occupancies."""
+    import numpy as _np
+    import itertools as _it
+    sites = [s for s in st.sites
+             if s.element.name not in CATION_FLOOR_EXCLUDED_ELEMENTS
+             and (getattr(s, 'occ', None) is None or float(s.occ) > 0)]
+    if st.spacegroup is None or not any(
+            s.element.name in ('O', 'N') for s in sites):
+        return {}, {}
+    orth = _np.array(st.cell.orth.mat.tolist())
+    n = image_range(st.cell, GUEST_REACH)
+    shifts = _np.array(list(_it.product(range(-n, n + 1), repeat=3)))
+    ops = list(st.spacegroup.operations())
+    occ = [1.0 if getattr(s, 'occ', None) is None else float(s.occ)
+           for s in sites]
+    home, P, K = [], [], []
+    for k, s in enumerate(sites):
+        im = merged_images((s.fract.x, s.fract.y, s.fract.z), ops, orth,
+                           COLOCATED_TOL)
+        home.append(im)
+        for f in im:
+            P.append((_np.array(f) + shifts) @ orth.T)
+            K.extend([k] * len(shifts))
+    P, K = _np.concatenate(P), _np.array(K)
+    rad = [gemmi.Element(s.element.name).covalent_r for s in sites]
+    atoms = [len(h) * o for h, o in zip(home, occ)]
+    whole = sum(atoms)
+    share = {}
+    for s, a in zip(sites, atoms):
+        share[s.label] = share.get(s.label, 0.0) + a / whole
+    out = {}
+    for k, s in enumerate(sites):
+        el = s.element.name
+        if el not in ('O', 'N'):
+            continue
+        d = _np.linalg.norm(P - orth @ _np.array(home[k][0]), axis=1)
+        held, total = False, 0.0
+        for m in _np.where((d > 0.1) & (d <= GUEST_REACH))[0]:
+            j = K[m]
+            e = sites[j].element.name
+            if e == el:
+                continue
+            if e in CHARGE_ONLY:
+                r0, b = db_manager.get_bv_parameters(e, CHARGE_ONLY[e], el)
+                if r0 is not None:
+                    # an ion on top of the atom is no bond: a third of its
+                    # charge at most
+                    total += occ[j] * min(math.exp((r0 - float(d[m])) / b),
+                                          CHARGE_ONLY[e] / 3.0)
+                continue
+            r = float(d[m]) / (rad[k] + rad[j])
+            top = (GUEST_HALOGEN_RATIO if e in ('F', 'Cl', 'Br', 'I')
+                   else GUEST_BOND_RATIO[1])
+            if (GUEST_BOND_RATIO[0] < r < top
+                    and tot.get(s.label, (occ[k], 0))[0]
+                    + tot.get(sites[j].label, (occ[j], 0))[0]
+                    >= ALTERNATIVE_OCC_SUM_MAX - 1e-9):
+                held = True
+                break
+        if not held and total < GUEST_BOND_SUM_MAX:
+            out[s.label] = 'water'
+    if sum(share[x] for x in out) >= GUEST_PRESENT_MIN:
+        for s in sites:
+            if (s.element.name in GUEST_CATIONS and (
+                    GUEST_CATIONS[s.element.name] == 1
+                    or tot.get(s.label, (1.0, 0))[0]
+                    <= PART_FILLED_MAX + 1e-9)):
+                out[s.label] = 'ion'
+    if 1.0 - sum(share[x] for x in out) < GUEST_HOST_MIN:
+        return {}, share
+    return out, share
+
+
+_SHORTEST_MEASURED = {}      # (element, ligand) -> [shortest at each valence, CN]
+
+
+def shortest_measured(el, lig, pick=min):
+    """The shortest el-lig bond Gagne measured at any valence and coordination
+    (pick=max: the longest of the shortest at each), or None. #120."""
+    if not _SHORTEST_MEASURED:
+        for k, x in (db_manager.load_bond_lengths() or {}).items():
+            if x.get('min'):
+                _SHORTEST_MEASURED.setdefault((k[0], k[2]), []).append(
+                    float(x['min']))
+    v = _SHORTEST_MEASURED.get((el, lig))
+    return pick(v) if v else None
+
+
+# #120: ONE ATOM WRITTEN JUST OFF ITS SPECIAL POSITION. In COD 4341045 an O on
+# 16c is written 0.031 A from its own image, and the scan read one oxygen at
+# 0.93 as two that clash. Images of one label this close are one atom: the
+# bond finder has merged them at COLOCATED_TOL, the same distance, since 2.0.44.
+# Atoms vibrate by more. The entry is FLAG (M12), as one whose images are 0.002
+# to 0.02 A apart is. Two labels stay apart from POSITION_TOL on.
+SELF_IMAGE_MAX = 0.05                   # A
 
 
 # v2.0.46: MOBILE IONS ON PARTLY FILLED POSITIONS.
@@ -4514,13 +4691,20 @@ OVERFILL_SLIP_MAX = 1.05
 POSITION_TOL = 0.02           # A, two labels this close are one position
 
 
-def _position_occupancies(st, esd=None):
+def _position_occupancies(st, esd=None, anion_set=None):
     """{label: (occupancy of its position, uncertainty)}, summed over every
     label refined at the same coordinates or a symmetry image of them. A
     hydrogen written at the position of an oxygen, a nitrogen or a halogen is
     not counted there (#102): it says the atom is a water, a hydroxyl or an
     ammonia, and fills nothing. On a cation's position it is a proton in the
-    cation's place, and counts."""
+    cation's place, and counts.
+
+    With anion_set, a cation counts only the cations at its position and an
+    anion only the anions (#120). The packing scan asks whether two positions
+    can be filled without the clash, and a neighbour that clashes with one
+    species of a mixed position can always be there with the other: N at 0.5
+    beside a position of Cu 0.5 and N 0.5 meets the Cu (COD 1005051), Mo at 0.5
+    beside Cs 0.5 and O 0.5 the O (1001806)."""
     import math as _m
     esd = esd or {}
     sites = list(st.sites)
@@ -4544,6 +4728,9 @@ def _position_occupancies(st, esd=None):
             if (i != j and b.element.name in CATION_FLOOR_EXCLUDED_ELEMENTS
                     and (a.element.name in ALWAYS_ANION
                          or a.element.name == 'N')):
+                continue
+            if (anion_set is not None and (a.element.name in anion_set)
+                    != (b.element.name in anion_set)):
                 continue
             if i == j or _same(a, b):
                 o = getattr(b, 'occ', None)
@@ -4577,6 +4764,16 @@ def _position_occupancies(st, esd=None):
 # position, four already EXPUNGE on other gates; 14564, 19975 and four
 # mixed sites over by 2.6 to 12% (176514, 176515, 45742, 45743) become
 # EXPUNGE.
+#
+# #120: BY HOW MUCH. Above OVERFILL_SLIP_MAX such a position used to condemn the
+# entry. In three samples of 2,000 COD entries the 12 expunged for a total of
+# 1.05 to 1.30 were all wrong: minerals whose site occupancies add to 1.05 to
+# 1.21, with every atom where it belongs. A position is now judged as a pair of
+# positions is, at TOGETHER_MIN: below it the entry is FLAG (M11), and from it
+# at least 30% of the cells would need two atoms where one fits. A label with
+# an occupancy above one on its own (O at 1.28 in MgO) is judged the same way;
+# until #120 a position with one label was not looked at (#118).
+POSITION_OVERFILL_HARD = TOGETHER_MIN
 _POSITION_OVERFULL = {}      # str(cif path) -> overfull_positions(), read by CELL 2
 # #94: every anion pair the packing scan found under the floor, whether the
 # model can fill them one at a time or not: str(cif path) ->
@@ -4592,6 +4789,9 @@ _OCCUPANCY_SLIPS = {}
 # element of that anion (#116)]}.
 # G1 and G6 condemn on the last, and G6 flags on the first.
 _SHORTEST_COEXISTING = {}
+# #120: str(cif path) -> the labels of the loose cations (guest_labels) that
+# sit closer to an anion than some coordination of theirs has been measured
+_CLOSE_GUESTS = {}
 
 
 def anion_close_summary(close, aa=None):
@@ -4619,8 +4819,8 @@ def overfull_positions(st, esd=None, anion_set=()):
     """[{'labels', 'total', 'sigma', 'limit', 'code'}] for each position whose
     labels' occupancies sum to more than one beyond the alternatives rule's
     allowance, the most serious gate first (G1, G5, G2), then the largest
-    excess; 'slip' marks an over-fill under OVERFILL_SLIP_MAX, listed last
-    and never a gate (#102). Positions are found as _position_occupancies finds them; labels
+    excess; 'slip' marks an over-fill under POSITION_OVERFILL_HARD, listed last
+    and never a gate (#102, #120). Positions are found as _position_occupancies finds them; labels
     refined to zero occupancy hold no atom and are left out."""
     import math as _m
     esd = esd or {}
@@ -4628,8 +4828,9 @@ def overfull_positions(st, esd=None, anion_set=()):
     for g in _position_groups(st):
         g = [s for s in g
              if getattr(s, 'occ', None) is None or float(s.occ) > 0]
-        if len(g) < 2:
-            continue
+        if not g or (len(g) == 1 and g[0].element.name
+                     in CATION_FLOOR_EXCLUDED_ELEMENTS):
+            continue                # H2 written as one H at 2 is no fault
         tot = sum(1.0 if getattr(s, 'occ', None) is None else float(s.occ)
                   for s in g)
         # #102: a hydrogen written at a heavier atom's position is how some
@@ -4651,8 +4852,6 @@ def overfull_positions(st, esd=None, anion_set=()):
                                      ' and '.join(s.label for s in _heavy))})
                 continue
             g, tot = _heavy, _th
-            if len(g) < 2:
-                continue
         sig = _m.sqrt(sum(esd.get(s.label, 0.0) ** 2 for s in g))
         allow = max(ALTERNATIVE_OCC_SUM_MAX - 1.0, OCC_ESD_K * sig)
         if tot - 1.0 <= allow + 1e-9:
@@ -4662,7 +4861,7 @@ def overfull_positions(st, esd=None, anion_set=()):
         out.append({'labels': [s.label for s in g], 'total': round(tot, 4),
                     'sigma': round(sig, 4), 'limit': round(1.0 + allow, 4),
                     'code': code,
-                    'slip': tot < OVERFILL_SLIP_MAX - 1e-9})          # #102
+                    'slip': tot < POSITION_OVERFILL_HARD - 1e-9})     # #120
     out.sort(key=lambda r: (r['slip'], _OVERFULL_RANK.get(r['code'], 9),
                             -(r['total'] - r['limit'])))
     return out
@@ -5629,6 +5828,18 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
     _dnote = {}         # v2.0.49 (#50): (label, label) -> dopant note
     _near = {}          # #106: see _NEAR_CONTACTS
     _NEAR_CONTACTS[str(cif_path)] = _near
+    _gst = {}           # #120: guest_labels, asked for once and only if needed
+    _aside = {}         # ... (label, label): the clash it set aside
+    _close_guests = _CLOSE_GUESTS[str(cif_path)] = set()
+
+    def _guest_contact(st, tot, l1, e1, l2, e2, anion_set):
+        """Is a clash between these two one that GUEST_BOND_SUM_MAX excuses?"""
+        if 'labels' not in _gst:
+            _gst['labels'], _gst['share'] = guest_labels(st, tot)
+        g = _gst['labels']
+        if l1 in g and l2 in g:
+            return True
+        return ((l1 in g and e2 in anion_set) or (l2 in g and e1 in anion_set))
 
     def _scan(st, anion_set, rmax, esd=None, sv=None, tot=None,
               units=None, spc=None):
@@ -5663,6 +5874,8 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
         els = [p[0] for p in pts]
         occs = _np.array([p[4] for p in pts])
         labs = [p[5] for p in pts]
+        _num = {x: k for k, x in enumerate(dict.fromkeys(labs))}
+        labn = _np.array([_num[x] for x in labs])
         # v2.0.46: each position's stated charge, for its pair's floor
         sv = sv or {}
         _ev = valences or {}
@@ -5759,7 +5972,15 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
             o = site_centre(st.cell, s)
             p0 = _np.array([o.x, o.y, o.z])
             d = _np.linalg.norm(P - p0, axis=1)
-            m = _np.where((d > dedup_tol) & (d <= rmax))[0]
+            _own = labn == _num[s.label]                             # #120
+            m = _np.where((d > _np.where(_own, max(dedup_tol, SELF_IMAGE_MAX),
+                                         dedup_tol)) & (d <= rmax))[0]
+            for _x in d[_own & (d > dedup_tol) & (d <= SELF_IMAGE_MAX)]:
+                _k0 = (s.label, s.label)
+                if (2 * pocc0 > ALTERNATIVE_OCC_SUM_MAX + 1e-9
+                        and (_k0 not in _near or _x < _near[_k0][1])):
+                    _near[_k0] = ('one atom', float(_x), SELF_IMAGE_MAX,
+                                  pocc0, pocc0)
             el_is_anion = el in anion_set
             # v2.0.48: this atom's bonds inside its homopolar unit (#10):
             # same element, in the window, and a pair the unit test passed
@@ -5788,6 +6009,42 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                     _k = _ma[_np.argmin(d[_ma])]
                     _dc = float(d[_co].min()) if len(_co) else None
                     _ft = _ma[pocc0 + poccs[_ma] >= TOGETHER_MIN - 1e-9]
+                    _ft = _ft[_np.argsort(d[_ft], kind='stable')]
+                    # #120: a nitrosonium ion refined short, on its own
+                    if (el == 'N' and len(_ft) and els[_ft[0]] == 'O'
+                            and NITROSONIUM_BOND[0] <= d[_ft[0]]
+                            < NITROSONIUM_BOND[1]):
+                        _o1 = _ft[0]
+                        _dn = _np.linalg.norm(P - P[_o1], axis=1)
+                        if not (~is_h & (d > 0.1) & (_dn > 0.1) & (
+                                _np.minimum(d, _dn) <= NITROSONIUM_ALONE)).any():
+                            _near[tuple(sorted((s.label, labs[_o1])))] = (
+                                'nitrosonium', float(d[_o1]),
+                                CATION_ANION_NO_MIN, pocc0, float(poccs[_o1]))
+                            _ft = _ft[d[_ft] >= NITROSONIUM_BOND[1]]
+                    # ... and a guest too close to an anion. What G1 would
+                    # judge is the first contact that is not one; G6, which
+                    # goes by the coordination, reads close_guest.
+                    while len(_ft):
+                        _g1 = int(_ft[0])
+                        _lim = max(sized_contact_floor(el, els[_g1]),
+                                   GUEST_SHORT_BOND * (shortest_measured(
+                                       el, els[_g1]) or 0.0))
+                        if (d[_g1] >= max(_lim, shortest_measured(
+                                el, els[_g1], max) or 0.0)
+                                or not _guest_contact(
+                                    st, tot, s.label, el, labs[_g1],
+                                    els[_g1], anion_set)):
+                            break
+                        _close_guests.add(s.label)
+                        if d[_g1] >= _lim:
+                            break
+                        _gk = tuple(sorted((s.label, labs[_g1])))
+                        if _gk not in _aside or d[_g1] < _aside[_gk][1]:
+                            _aside[_gk] = ('bond', float(d[_g1]), _lim, pocc0,
+                                           float(poccs[_g1]), s.label,
+                                           els[_g1])
+                        _ft = _ft[1:]
                     _kf = int(_ft[_np.argmin(d[_ft])]) if len(_ft) else None
                     _df = None if _kf is None else float(d[_kf])     # #116
                     if (s.label not in _short
@@ -5827,6 +6084,21 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                         and els[idx] in CATION_FLOOR_EXCLUDED_ELEMENTS):
                     continue                      # v2.0.15: not a packing sphere
                 dist = float(d[idx])
+                # #120: iodine or bromine that has covalent bonds to oxygen has
+                # a lone pair too, and longer bonds opposite them: I(5+)-O at
+                # 2.25 A in a vanadate iodate (COD 4334722)
+                if (el_is_anion and dist < ANION_ANION_MIN
+                        and {el, els[idx]} in ({'I', 'O'}, {'Br', 'O'})):
+                    _hp, _hv = ((p0, v0) if el != 'O' else (P[idx], vals[idx]))
+                    _he = el if el != 'O' else els[idx]
+                    _hd = _np.linalg.norm(P - _hp, axis=1)
+                    _bl = [float(x) for x, e in zip(_hd, els) if e == 'O'
+                           and 0.1 < x < dist - 1e-6
+                           and covalent_contact(_he, _hv, 'O', None, float(x))]
+                    if _bl:
+                        _ck = tuple(sorted((s.label, labs[idx])))
+                        _covalent[_ck] = min(dist, _covalent.get(_ck, dist))
+                        continue
                 # v2.0.48: inside a homopolar unit (#10), a bonded pair, or a
                 # 1,3 pair through a bonded neighbour longer than a bond (the
                 # azide's end-to-end N...N, 2.34 A), is not a packing
@@ -5904,6 +6176,15 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                     # #116: nor does a distance that is only short, or that
                     # is a bond's, show that the atoms cannot be there
                     _av = anion_pair_verdict(el, els[idx], dist)
+                    if (_av == 'implausible' and el == els[idx] == 'O'
+                            and HOMOPOLAR_WINDOWS['O'][1] < dist
+                            <= PEROXIDE_STRETCH_MAX
+                            and any(els[_k] in PEROXIDE_HOLDERS and float(
+                                _np.linalg.norm(P[_k] - P[idx]))
+                                <= PEROXIDE_HELD_MAX for _k in _np.where(
+                                    ~is_anion & (d > dedup_tol)
+                                    & (d <= PEROXIDE_HELD_MAX))[0])):
+                        _av = 'bond'      # #120: see PEROXIDE_HOLDERS
                     if _av == 'implausible' and any(
                             anion_pair_verdict(el, els[_k], float(d[_k]))
                             == anion_pair_verdict(els[_k], els[idx], float(
@@ -5933,6 +6214,14 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                     _sk = tuple(sorted((s.label, labs[idx])))
                     if _sk not in _slips or dist < _slips[_sk][0]:
                         _slips[_sk] = (dist, pocc0 + float(poccs[idx]))
+                    continue
+                # #120: water, or a loose ion, in the wrong place
+                if (el_is_anion and dist < ANION_ANION_MIN and _guest_contact(
+                        st, tot, s.label, el, labs[idx], els[idx], anion_set)):
+                    _gk = tuple(sorted((s.label, labs[idx])))
+                    if _gk not in _aside or dist < _aside[_gk][1]:
+                        _aside[_gk] = ('anions', dist, ANION_ANION_MIN, pocc0,
+                                       float(poccs[idx]))
                     continue
                 # v2.0.14: the bucket now asks the same question the filter
                 # asked, and asks it of the structure rather than of a list.
@@ -5985,6 +6274,14 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                             if _nk not in _near or dist < _near[_nk][1]:
                                 _near[_nk] = ('cations', dist, _fl, pocc0,
                                               float(poccs[idx]))
+                        elif _guest_contact(st, tot, s.label, el, labs[idx],
+                                            els[idx], anion_set):     # #120
+                            _gk = tuple(sorted((s.label, labs[idx])))
+                            if _gk not in _aside or dist < _aside[_gk][1]:
+                                _aside[_gk] = ('cations', dist, _hf, pocc0,
+                                               float(poccs[idx]), s.label,
+                                               labs[idx])
+                            _hf = dist
                         _fl = _hf
                     _c = (dist - _fl, dist, s.label, labs[idx], _fl,
                           pocc0, float(poccs[idx]))
@@ -6013,7 +6310,7 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                    if d.get('explicit_valence') not in (None, 0)}
         except (OSError, UnicodeDecodeError, ValueError):
             _sv = {}
-        _tot = _position_occupancies(st, _esd)
+        _tot = _position_occupancies(st, _esd, _anion_set)
         # v2.0.49: positions the file over-fills (#49), for CELL 2. The
         # scan below cannot see a pair closer than dedup_tol.
         try:
@@ -6068,6 +6365,33 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                              _sv, _tot, _units, _spc)
             aa = aa if aa is not None else aa2
             cc = cc if cc is not None else cc2
+        # #120: what was set aside as a guest's, unless it is most of the
+        # atoms, and a position only guests over-fill
+        if _aside and sum(_gst['share'].get(x, 0.0) for x in {
+                x for k in _aside for x in k}) > GUEST_SHARE_MAX:
+            _close_guests.clear()
+            for _k, _v in _aside.items():
+                if _v[0] == 'anions':
+                    aa = _v[1] if aa is None else min(aa, _v[1])
+                elif _v[0] == 'cations':
+                    cc = _v[1] if cc is None else min(cc, _v[1])
+                    _c = (_v[1] - _v[2], _v[1], _v[5], _v[6], _v[2], _v[3],
+                          _v[4])
+                    if _hard[0] is None or _c[0] < _hard[0][0]:
+                        _hard[0] = _c
+                elif _short[_v[5]][5] is None or _v[1] < _short[_v[5]][5]:
+                    _short[_v[5]][5:7] = [_v[1], _v[6]]
+        else:
+            for _k, _v in _aside.items():
+                _near[_k] = ('guests',) + tuple(_v[1:5])
+        _pof = _POSITION_OVERFULL.get(str(cif_path)) or []
+        if any(not r['slip'] for r in _pof):
+            if 'labels' not in _gst:
+                _gst['labels'], _gst['share'] = guest_labels(st, _tot)
+            for r in _pof:
+                if all(x in _gst['labels'] for x in r['labels']):
+                    r['slip'] = True
+            _pof.sort(key=lambda r: r['slip'])
         _POLYANION_EDGE_MIN[str(cif_path)] = min(_edges) if _edges else None
         # v2.0.46: the contact that decides: any below its floor that is not
         # between mobile ions, else one that is (M11), else the nearest

@@ -262,3 +262,41 @@ def test_brown_s_misfiled_pm_iodide_row_is_read_as_pm_i(table, tmp_path):
     assert r.code != 'R1', r.evidence
     pm = r.sites[r.sites['element'] == 'Pm'].iloc[0]
     assert abs(float(pm['bvs']) - 3.0) < 0.02, pm['bvs']
+
+
+# ---- #120: an unpublished value must at least agree with the ionic radii ----
+RADIUS = {'O': 1.40, 'F': 1.33, 'Cl': 1.81, 'Br': 1.96}      # A, Shannon (1976), CN 6
+
+
+def _over_the_radii(table):
+    """{pair: how much longer a six-coordinate bond the entry implies is than
+    the sum of the ionic radii, in A}, where both are known."""
+    import math
+    radii = json.loads((DATA / 'shannon_radii.json').read_text())
+    out = {}
+    for k, v in table.items():
+        el, q, an = ast.literal_eval(k)
+        r = radii.get(el, {}).get(str(q), {}).get('6')
+        if an in RADIUS and 0 < q < 9 and isinstance(r, (int, float)):
+            out[k] = v['r0'] - v['b'] * math.log(q / 6) - r - RADIUS[an]
+    return out
+
+
+def test_no_parameter_implies_a_bond_far_longer_than_the_radii(table):
+    # Brown's private communications for Ta4+-O, Ti2+-F, Ru3+-F, Pb4+-Br and
+    # Po4+-F were 0.26 to 0.45 A over; no published row is over 0.17
+    over = _over_the_radii(table)
+    assert len(over) > 400, len(over)
+    assert max(over.values()) < 0.20, max(over.items(), key=lambda kv: kv[1])
+    gone = json.loads((DATA / 'bvs_parameters_excluded.json').read_text())
+    five = {k: v for k, v in gone.items() if '#120' in str(v) and k != '_about'}
+    assert len(five) == 5 and min(_over_the_radii(five).values()) > 0.25, five
+
+
+def test_tantalum_dioxide_is_not_assessed_without_a_parameter(tmp_path):
+    # it was summed at 12 v.u. and flagged for it
+    from test_reading import cif as any_cif, run
+    r = run(tmp_path, any_cif('tao2', (4.7, 4.7, 3.1, 90, 90, 90), 'P 42/m n m',
+                          [('Ta1', 'Ta4+', 0, 0, 0, 1), ('O1', 'O2-', 0.30, 0.30, 0, 1)],
+                          [('Ta4+', 4), ('O2-', -2)]))
+    assert (r.tier, r.code) == ('NOT_ASSESSED', 'R1'), (r.code, r.evidence)
