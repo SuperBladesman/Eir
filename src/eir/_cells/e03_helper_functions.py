@@ -4369,6 +4369,7 @@ ANION_ANION_HARD = 2.10                 # A, #120 (2.20 in #116)
 ANION_ANION_SQUEEZED = 2.20             # A
 OVERBONDED_ALL = 1.50                   # of the valence, the median cation
 OVERBONDED_ONE = 1.80                   # the same, any one full cation
+NONMETAL_LIGANDS = frozenset({'B', 'C', 'N', 'P', 'S', 'Cl', 'Se', 'Br', 'I'})
 FIRST_ROW_ANIONS = frozenset({'N', 'O', 'F'})
 BOND_WINDOW_MARGIN = 0.05               # A
 NITROGEN_OXYGEN_BOND = (1.10, 1.50)     # A
@@ -6106,9 +6107,26 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
                     _shells[lab] = (_r, _w, float((_dd[_ia] * occs[_ia]).sum()) / _w)
             return _shells[lab]
 
+        def nonmetals(q):
+            """How many atoms of a nonmetal that is no anion here are bonded to
+            the atom at q."""
+            e0 = els[int(_np.argmin(_np.linalg.norm(P - q, axis=1)))]
+            _dq = _np.linalg.norm(P - q, axis=1)
+            seen = []
+            for k in _np.where(~is_anion & (occs > 0) & (_dq > dedup_tol)
+                               & (_dq <= GUEST_REACH))[0]:
+                if (els[k] in NONMETAL_LIGANDS and _dq[k] < COVALENT_MAX * (
+                        gemmi.Element(e0).covalent_r
+                        + gemmi.Element(els[k]).covalent_r)
+                        and not any(float(_np.linalg.norm(P[k] - P[x]))
+                                    < COLOCATED_IMAGE_TOL for x in seen)):
+                    seen.append(int(k))
+            return len(seen)
+
         def _held(d0, idx, dist):
             """'hf2' for the two F of an HF2(-) ion, 'edge' for what can be
-            the edge of a small cation's polyhedron (polyhedron_edge)."""
+            the edge of a small cation's polyhedron (polyhedron_edge), 'tight'
+            for an edge of one that no sound structure has."""
             hold = []
             if HF2_EDGE_MIN <= dist and els[idx] == 'F':
                 for j in _np.where(is_h & (d0 <= HF2_BOND_MAX))[0]:
@@ -6130,7 +6148,15 @@ def anion_anion_contacts(cif_path, rmax=4.0, dedup_tol=0.02, valences=None,
             if any(polyhedron_edge(cn, b1, b2, dist, shared)
                    for cn, b1, b2, _ in hold):
                 return 'edge'
-            return 'tight' if hold else None                 # #120
+            # #120: held, at an angle no sound structure has. A nonmetal that
+            # is not one of the anions counts as a ligand here (the N of the
+            # SF4N in COD 4104434), and a coordination number that was never
+            # measured says nothing
+            hold = [(cn + nonmetals(q), b1, b2) for cn, b1, b2, q in hold]
+            return ('tight' if hold and all(
+                int(math.floor(cn + 0.5)) in POLYHEDRON_ANGLE_MIN
+                and not polyhedron_edge(cn, b1, b2, dist, shared)
+                for cn, b1, b2 in hold) else None)
 
         def _corner(d0, lab, idx):
             """Do two small cations share an anion bonded to both?"""

@@ -295,6 +295,24 @@ def test_a_short_edge_on_a_small_cation_is_condemned(tmp_path, el, q, d, m_o, ti
     assert r.tier == tier, (r.code, r.evidence)
 
 
+def test_a_nitrogen_counts_towards_the_coordination(tmp_path):
+    # the SF4N of COD 4104434: F-F 2.15 A at 89 degrees on S, which is out of
+    # reach for four ligands and ordinary for five
+    a, s, r2 = 9.0, 1.54, math.radians(88.5 / 2)
+    x, y = s * math.cos(r2), s * math.sin(r2)
+    lig = [('F1', 'F', x, y, 0), ('F2', 'F', x, -y, 0), ('F3', 'F', 0, 0, 1.56), ('F4', 'F', 0, 0, -1.56)]
+
+    def cell(n):
+        at = [('S1', 'S', 0, 0, 0)] + lig + ([('N1', 'N', -1.51, 0, 0)] if n else [])
+        return cif('sf', (a,) * 3 + R90, 'P 1', [('Nb1', 'Nb', 0, 0, 0, 1)] + [
+            (f'F{k}', 'F', *(round(c / a, 5) for c in p), 1) for k, p in enumerate(
+                ((1.88, 0, 0), (-1.88, 0, 0), (0, 1.88, 0), (0, -1.88, 0), (0, 0, 1.88), (0, 0, -1.88)), 11)] + [
+            (lab, el, *(round(.5 + c / a, 5) for c in p), 1) for lab, el, *p in at])
+    assert run(tmp_path, cell(True), name='n.cif').tier != 'EXPUNGE'
+    r = run(tmp_path, cell(False), name='f.cif')
+    assert (r.tier, r.code) == ('EXPUNGE', 'G2'), (r.code, r.evidence)
+
+
 def test_a_short_pair_that_no_small_cation_holds_is_flagged(tmp_path):
     r = run(tmp_path, hydrate([W1, beyond(W1, 2.15, 'O12', 'O2-')]))
     assert r.tier == 'FLAG' and 'O11-O12 2.150 A' in str(r.structure['near_contact']), (r.code, r.evidence)
