@@ -5569,13 +5569,6 @@
     "anion_charge": -2,
     "n_environments": 7
   },
-  "('Pb', 4, 'Br')": {
-    "r0": 3.04,
-    "b": 0.35,
-    "reference": "Brown_2020",
-    "anion_charge": -1,
-    "brown_code": "e"
-  },
   "('Pb', 4, 'Cl')": {
     "r0": 2.43,
     "b": 0.37,
@@ -5828,13 +5821,6 @@
     "anion_charge": -1,
     "brown_code": "p",
     "brown_row_corrected": "bvparm2020 labels this row Pm(3+)-Cl(1-), a second Zachariasen (1978) Pm-Cl row; it sits where I comes in his F, Cl, Br, I order for each lanthanide, and its R0 lies between his Nd(3+)-I (2.84 A) and Sm(3+)-I (2.80 A), so it is read as Pm(3+)-I (#85)"
-  },
-  "('Po', 4, 'F')": {
-    "r0": 2.38,
-    "b": 0.37,
-    "reference": "Brown_2020",
-    "anion_charge": -1,
-    "brown_code": "e"
   },
   "('Po', 4, 'O')": {
     "r0": 2.19,
@@ -6530,13 +6516,6 @@
     "reference": "ChenAdams2017_softNC1",
     "anion_charge": -1,
     "n_environments": 5
-  },
-  "('Ru', 3, 'F')": {
-    "r0": 2.12,
-    "b": 0.37,
-    "reference": "Brown_2020",
-    "anion_charge": -1,
-    "brown_code": "e"
   },
   "('Ru', 3, 'N')": {
     "r0": 1.82,
@@ -7676,13 +7655,6 @@
     "anion_charge": -2,
     "brown_code": "b"
   },
-  "('Ta', 4, 'O')": {
-    "r0": 2.29,
-    "b": 0.37,
-    "reference": "Brown_2020",
-    "anion_charge": -2,
-    "brown_code": "e"
-  },
   "('Ta', 5, 'Cl')": {
     "r0": 2.3,
     "b": 0.37,
@@ -8137,13 +8109,6 @@
     "reference": "ChenAdams2017_softNC1",
     "anion_charge": -1,
     "n_environments": 6
-  },
-  "('Ti', 2, 'F')": {
-    "r0": 2.15,
-    "b": 0.37,
-    "reference": "Brown_2020",
-    "anion_charge": -1,
-    "brown_code": "e"
   },
   "('Ti', 3, 'Cl')": {
     "r0": 2.17,

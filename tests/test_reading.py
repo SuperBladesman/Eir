@@ -435,12 +435,12 @@ def test_h_and_d_written_at_one_position_count_as_any_other_overfill(tmp_path):
     # decided for 2.0.49: H and D are summed like any other label, although
     # since 2.0.15 H decides no other gate
     txt = cif('mgo', MGO, 'F m -3 m',
-              [MG, OX, ('H1', 'H1+', 0.25, 0.25, 0.25, 0.6),
-               ('D1', 'D1+', 0.25, 0.25, 0.25, 0.6)],
+              [MG, OX, ('H1', 'H1+', 0.25, 0.25, 0.25, 0.7),
+               ('D1', 'D1+', 0.25, 0.25, 0.25, 0.7)],
               [('Mg2+', 2), ('O2-', -2), ('H1+', 1), ('D1+', 1)])
     r = run(tmp_path, txt)
     assert (r.tier, r.code) == ('EXPUNGE', 'G5'), r.evidence
-    assert 'H1 and D1 written at one position, total occupancy 1.200' in r.evidence
+    assert 'H1 and D1 written at one position, total occupancy 1.400' in r.evidence
 
 
 NO_SITES = 'No cation site could be assessed'
@@ -486,14 +486,35 @@ def test_a_mixed_site_summing_to_one_is_not_overfilled(tmp_path):
 
 
 def test_refined_occupancies_get_three_esds_and_fixed_ones_rounding(tmp_path):
-    # the same 1.06: within 3 combined esd of 0.90(2) + 0.16(2), over the
+    # the same 1.32: within 3 combined esd of 0.90(8) + 0.42(8), over the
     # 0.02 that rounding allows fixed values
-    ok = run(tmp_path, mgo([('Mg1', 'Mg2+', 0, 0, 0, '0.90(2)'),
-                            ('Ca1', 'Ca2+', 0, 0, 0, '0.16(2)'), OX]), name='a.cif')
+    ok = run(tmp_path, mgo([('Mg1', 'Mg2+', 0, 0, 0, '0.90(8)'),
+                            ('Ca1', 'Ca2+', 0, 0, 0, '0.42(8)'), OX]), name='a.cif')
     bad = run(tmp_path, mgo([('Mg1', 'Mg2+', 0, 0, 0, 0.90),
-                             ('Ca1', 'Ca2+', 0, 0, 0, 0.16), OX]), name='b.cif')
+                             ('Ca1', 'Ca2+', 0, 0, 0, 0.42), OX]), name='b.cif')
     assert ok.tier != 'EXPUNGE', (ok.code, ok.evidence)
     assert (bad.tier, bad.code) == ('EXPUNGE', 'G5'), bad.evidence
+
+
+@pytest.mark.parametrize('ca, tier', [(0.16, 'FLAG'), (0.39, 'FLAG'), (0.41, 'EXPUNGE')])
+def test_a_position_is_condemned_from_thirty_per_cent_over(tmp_path, ca, tier):
+    # #120: 1.06 and 1.29 atoms on one position are flagged, 1.31 is condemned
+    r = run(tmp_path, mgo([('Mg1', 'Mg2+', 0, 0, 0, 0.90), ('Ca1', 'Ca2+', 0, 0, 0, ca), OX]))
+    assert r.tier == tier, (r.code, r.evidence)
+    assert r.code == ('G5' if tier == 'EXPUNGE' else 'M11'), (r.code, r.evidence)
+    assert f'total occupancy {0.9 + ca:.3f}' in r.evidence
+
+
+@pytest.mark.parametrize('occ, tier', [(1.01, None), (1.28, 'FLAG'), (2.0, 'EXPUNGE')])
+def test_one_label_above_one_atom_is_not_accepted(tmp_path, occ, tier):
+    # #118: a position with one label was never looked at, and MgO with two
+    # oxygens on each site was ACCEPT
+    r = run(tmp_path, mgo([MG, ('O1', 'O2-', 0.5, 0.5, 0.5, occ)]))
+    if tier is None:
+        assert r.tier.startswith('ACCEPT') or r.code not in ('M11', 'G2'), (r.code, r.evidence)
+    else:
+        assert r.tier == tier, (r.code, r.evidence)
+        assert f'total occupancy {occ:.3f}' in r.evidence
 
 
 # ---- #102: ordinary disorder is not a clash ---------------------------------

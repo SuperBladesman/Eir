@@ -1738,6 +1738,91 @@ def coordinated_ligands(cif_path):
 # about the entry. Three entries of about 7,000 tested.
 
 
+# #119: A GROUP WITH TWO ORIGINS, AND THE FILE SAYS NEITHER WHICH.
+#
+# 24 centrosymmetric groups have two origins in International Tables. A file
+# that names one, gives no origin and lists no operations can be read with
+# either, and gemmi takes one of them. COD 2005005 (P 42/n m c) means origin 1
+# and was read with origin 2, which puts its oxygens 0.68 and 0.77 A apart, and
+# the entry was EXPUNGE for it. Where the origin Eir read gives a contact no
+# structure can have and the other gives none, the entry is NOT_ASSESSED (R7):
+# the fault may be in the reading. Where both do, or neither, nothing is said.
+# A contact is judged here by the distance alone, ORIGIN_CONTACT of the sum
+# of the covalent radii, or ANION_ANION_HARD between two anions.
+ORIGIN_CONTACT = 0.70
+
+
+def _origin_not_stated(block, cif_path):
+    """Evidence for the case above, or ''."""
+    def _said(*tags):
+        for t in tags:
+            v = str(block.find_value(t) or '').strip().strip('\'"')
+            if v not in ('', '?', '.'):
+                return v
+        return ''
+    name = _said('_space_group_name_H-M_alt', '_symmetry_space_group_name_H-M')
+    if (_said('_space_group_name_Hall', '_symmetry_space_group_name_Hall')
+            or ':' in name or name.upper().endswith((' S', ' Z'))):
+        return ''
+    st = load_structure(cif_path)
+    sg = st.spacegroup
+    if sg is None or sg.ext not in ('1', '2'):
+        return ''
+    # the code states the origin too, but gemmi does not read it
+    code = _said('_space_group_IT_coordinate_system_code')
+    if code[:1] == sg.ext:
+        return ''
+    other = next((g for g in gemmi.spacegroup_table()
+                  if g.number == sg.number and g.hm == sg.hm
+                  and g.ext in ('1', '2') and g.ext != sg.ext), None)
+    sites = [s for s in st.sites
+             if s.element.name not in CATION_FLOOR_EXCLUDED_ELEMENTS
+             and (s.occ is None or s.occ > 0)]
+    if other is None or not sites:
+        return ''
+    anions = resolve_anions({s.element.name for s in sites})
+    orth = np.array(st.cell.orth.mat.tolist())
+    n = image_range(st.cell, 2.5)
+    shifts = np.array([(i, j, k) for i in range(-n, n + 1)
+                       for j in range(-n, n + 1) for k in range(-n, n + 1)])
+
+    def _worst(group):
+        """(how far under its limit, label, label, distance) of the closest
+        pair, taking images of one label under SELF_IMAGE_MAX as one."""
+        ims = [merged_images((s.fract.x, s.fract.y, s.fract.z),
+                             group.operations(), orth, SELF_IMAGE_MAX)
+               for s in sites]
+        low = (9.0, '', '', 0.0)
+        for a, s in enumerate(sites):
+            p0 = orth @ np.array(ims[a][0])
+            for b, t in enumerate(sites):
+                if s.occ + t.occ < TOGETHER_MIN - 1e-9:
+                    continue
+                e1, e2 = s.element.name, t.element.name
+                lim = (ANION_ANION_HARD if e1 in anions and e2 in anions
+                       else ORIGIN_CONTACT * (gemmi.Element(e1).covalent_r
+                                              + gemmi.Element(e2).covalent_r))
+                P = np.concatenate([(np.array(f) + shifts) @ orth.T
+                                    for f in ims[b]])
+                d = np.linalg.norm(P - p0, axis=1)
+                d = d[d > SELF_IMAGE_MAX]
+                if len(d) and d.min() / lim < low[0]:
+                    low = (float(d.min()) / lim, s.label, t.label,
+                           float(d.min()))
+        return low
+
+    read = _worst(sg)
+    if read[0] >= 1.0 or _worst(other)[0] < 1.0:
+        return ''
+    said = (f'gives origin {code[:1]} by its coordinate system code, which '
+            f'Eir does not read' if code[:1] in ('1', '2') else
+            'does not say which it uses')
+    return (f'the file names {name or sg.hm}, which has two origins, and '
+            f'{said}; Eir reads origin {sg.ext}, which puts '
+            f'{read[1]} and {read[2]} {read[3]:.2f} A apart, and origin '
+            f'{other.ext} gives no such contact')
+
+
 def symmetry_setting_check(cif_path):
     """Evidence string when the CIF's own symmetry operations are not the
     group Eir reads it with; '' when they agree or the file lists none."""
@@ -1751,7 +1836,7 @@ def symmetry_setting_check(cif_path):
     ops = (list(_b.find_loop('_space_group_symop_operation_xyz'))
            or list(_b.find_loop('_symmetry_equiv_pos_as_xyz')))
     if not ops:
-        return ''
+        return _origin_not_stated(_b, cif_path)                      # #119
     try:
         g = gemmi.GroupOps([gemmi.Op(str(o).strip('\'" ')) for o in ops])
     except Exception:

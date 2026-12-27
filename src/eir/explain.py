@@ -149,6 +149,10 @@ def _reason_sentence(code, reason, site):
         'contact_below_measured_minimum':
             f'A bond to {ion}{at} is shorter, by more than 15%, than any '
             f'yet measured for that ion in that coordination.',
+        'contact_below_any_measured':
+            f'A bond to {ion}{at} is shorter, by more than 15%, than any yet '
+            f'measured for {el or "its element"}, whatever its valence or '
+            f'coordination.',
         'polyhedron_below_measured_size':
             f'{_a_site(site)} has a polyhedron far too small for {el or "its ion"} '
             f'at any valence: every bond counted, their mean is more than 15% '
@@ -159,6 +163,11 @@ def _reason_sentence(code, reason, site):
             f'measured for that ion in that coordination, or the model puts '
             f'its two ends together in few cells. That is doubtful, not '
             f'impossible.',
+        'loose_ion_at_short_distances':
+            f'{_a_site(site)} is a loose ion beside water, and its bonds are on '
+            f'average more than 15% shorter than any measured for {el or "it"}. '
+            f'The ion may be another element; the compound around it is not in '
+            f'doubt.',
         'contact_rarely_together':
             f'A contact to {ion}{at} is shorter than a bond between the two '
             f'can be, but the model fills both positions together in few cells, '
@@ -193,10 +202,9 @@ def _reason_sentence(code, reason, site):
             f'its valence: bonds are missing from the model, so no sum '
             f'built on it can be trusted.',
         'position_overfilled':
-            'The file writes two or more labels at one position, and '
-            'their occupancies add up to more than one, by more than '
-            'rounding or the stated uncertainties allow. One position '
-            'cannot hold more than one atom.',
+            'What the file writes at one position adds up to 1.30 atoms or '
+            'more, under one label or several. One position cannot hold more '
+            'than one atom.',
         'anion_packing_impossible':
             'Two anions are closer together than their electron clouds '
             'allow.',
@@ -224,9 +232,10 @@ def _reason_sentence(code, reason, site):
             f'sum with care.',
         'occupancies_slightly_over':
             'Positions that share the same space hold more than one atom '
-            'between them, by little enough (under 5% on one position, under '
-            '30% on two) to be a slip in the occupancies or ordinary '
-            'disorder, or a hydrogen is written at another atom’s position. '
+            'between them, by little enough (under 30%) to be a slip in the '
+            'occupancies or ordinary disorder, or what over-fills them is '
+            'water or a loose ion, or a hydrogen is written at another '
+            'atom’s position. '
             'The occupancies need putting right before the sums are relied '
             'on.',
         'anions_at_bond_length':
@@ -234,6 +243,13 @@ def _reason_sentence(code, reason, site):
             'other: a peroxide, a disulfide or a nitrate the file does not '
             'describe as one, or a misplaced atom. The distance cannot say '
             'which.',
+        'guest_contact':
+            'Water, ammonium or a loose cation is placed too close to another '
+            'atom. The compound around it is not in doubt, only what fills its '
+            'spaces; treat the guests’ positions and occupancies with care.',
+        'nitrosonium_short':
+            'A nitrosonium ion, NO⁺, is written with a bond shorter than '
+            'its 1.06 Å, as libration or disorder can make it.',
         'cations_close':
             'Two cations are closer together than is usual in a sound '
             'structure, though not so close that the distance alone rules it '

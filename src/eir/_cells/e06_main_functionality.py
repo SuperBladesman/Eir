@@ -5777,7 +5777,9 @@ def process_single_cif(file_path, user_oxidation_states=None):
         # #102: each cation's shortest contact to an anion it must sometimes
         # sit beside, and what its shortest bond is where that is another
         _sc = _SHORTEST_COEXISTING.pop(str(file_path), None) or {}
+        _cg = _CLOSE_GUESTS.pop(str(file_path), None) or ()          # #120
         for _s in results['sites']:
+            _s['close_guest'] = _s.get('site_label') in _cg
             _v = _sc.get(_s.get('site_label'))
             _s['min_bond_coexisting'] = (
                 None if not _v or _v[0] is None else round(_v[0], 4))

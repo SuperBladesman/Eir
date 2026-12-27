@@ -392,12 +392,12 @@ def VALIDATE(verbose=True, tol_gii=0.002, tol_len=0.001):
 
     # -- 15. the two packing floors fire on an impossible cell ---------------
     # Rocksalt at a = 4.20 has anion-anion and cation-cation contacts of
-    # a/sqrt(2) = 2.970 A, above both floors. Compressed to a = 3.00 they
-    # fall to 2.121 A, below both. Neither floor looks outward from a cation,
+    # a/sqrt(2) = 2.970 A, above both floors. Compressed to a = 2.95 they
+    # fall to 2.086 A, below both. Neither floor looks outward from a cation,
     # so this is the one pair of screens a bond valence sum cannot stand in
     # for: ICSD 85235 has a GII of 0.0047 and two oxygens 2.191 A apart.
     _r_ok = _run_cif(_ROCKSALT_CIF.format(a=4.20, cat=cat, cv=cv, oocc=1.0))
-    _r_bad = _run_cif(_ROCKSALT_CIF.format(a=3.00, cat=cat, cv=cv, oocc=1.0))
+    _r_bad = _run_cif(_ROCKSALT_CIF.format(a=2.95, cat=cat, cv=cv, oocc=1.0))
     _ok_aa, _ok_cc = (_r_ok.get('anion_packing_plausible'),
                       _r_ok.get('cation_packing_plausible'))
     _bad_aa, _bad_cc = (_r_bad.get('anion_packing_plausible'),
@@ -406,8 +406,8 @@ def VALIDATE(verbose=True, tol_gii=0.002, tol_len=0.001):
            _ok_aa is True and _ok_cc is True
            and _bad_aa is False and _bad_cc is False,
            f'at a = 4.20 both contacts are 2.970 A and must pass '
-           f'(anion {_ok_aa}, cation {_ok_cc}); at a = 3.00 both are '
-           f'2.121 A and must fail (anion {_bad_aa}, cation {_bad_cc})')
+           f'(anion {_ok_aa}, cation {_ok_cc}); at a = 2.95 both are '
+           f'2.086 A and must fail (anion {_bad_aa}, cation {_bad_cc})')
 
     # -- 16. measured bond lengths resolve and name their source -------------
     _bl = expected_bond_length(cat, cv, 6, 'O')

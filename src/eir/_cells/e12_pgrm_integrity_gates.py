@@ -18,7 +18,8 @@
 # by the number it produced: ICSD 220506 has a La-O contact of 1.008 A and
 # reported a GII of 17.29 at the top of the triage; ICSD 85235 has two oxygens
 # 0.56 A too close and reported a GII of 0.0047, the finest in the perovskite
-# set. Both numbers are arithmetic performed on impossible coordinates.
+# set. Both numbers are arithmetic performed on wrong coordinates. (The first
+# is EXPUNGE. The second was, until #120: at 2.19 A it is FLAG, M16.)
 #
 # This replaces the six-type taxonomy of Reeves-McLaren (2026) Dalton Trans.
 # 55, 2868, and contains it: Type 2 -> R1, Type 3 -> M1, Type 4 -> M3,
@@ -87,6 +88,29 @@ MEASURED_MIN_SAMPLE = 50
 # bond ever measured for the ion, and from there to MEASURED_MIN_RATIO the
 # site is FLAG (M8, contact_short_of_measured). CHOSEN.
 IMPLAUSIBLE_MIN_RATIO = 0.85
+# #120: ... AND WHERE THE ION HAS NOT BEEN MEASURED OFTEN. The test above
+# needs MEASURED_MIN_SAMPLE polyhedra of the same ion at the same coordination,
+# and a file with a wrong coordinate often has neither: the Ga of COD 1010583
+# (a 1928 corundum) is three-coordinate with Ga-O 1.47 A, and Gagne has no
+# three-coordinate gallium. So G6 also sets the shortest bond to oxygen
+# against the shortest Gagne found for the ELEMENT, at any valence and
+# coordination and whatever the sample. That is the hardest test to fail, so
+# it needs neither a valence nor a coordination number to be right. It is asked
+# of a site's main species, at SHORTEST_OF_ALL_FILLED or more, and not of N,
+# whose oxides go shorter than its oxoanions. Nor is it asked where all of
+# Gagne's data for the element rest on fewer than SHORTEST_OF_ALL_SAMPLE
+# polyhedra: Am, Cm and Tc. His one americium is Am(3+), and an americyl
+# Am=O of 1.8 A would be condemned by it. Asked of oxygen alone, the ligand
+# he has for nearly every element.
+#
+# On three samples of 2,000 COD entries it condemns nine entries that
+# describe something impossible and that Eir did not expunge, and two that it
+# should not. At 0.90 it would be 12 and 16. Judging the site against the
+# shortest bond at its own valence, whatever the sample, would condemn 50
+# sound entries: vanadyls and uranyls whose valence Eir assumed.
+SHORTEST_OF_ALL = 'O'
+SHORTEST_OF_ALL_FILLED = 0.50
+SHORTEST_OF_ALL_SAMPLE = 10             # polyhedra
 # ... AND WHERE EVERY BOND IS TOO SHORT. One bond at 0.85 to 0.90 of the
 # shortest measured may be an average's; six of them are a cell or a coordinate
 # that is wrong. MgO in a cell of 3.30 A for 4.21 A, half its volume, has a
@@ -570,6 +594,13 @@ def classify_site(row, struct):
         if _tog is None or _tog < _cf:
             return ('G1', 'contact_below_physical_floor', _g1)
         _rare = _g1
+    # #120: a loose cation beside a compound (guest_labels) is not what G6
+    # condemns an entry for: M8. The K of a cluster's hydrate, at the distances
+    # of a sodium, says that the ion is wrong and the cluster is not
+    _loose = _pgrm_is_true(row.get('close_guest'))
+    # ... and contacts a guest or a nitrosonium ion makes are reported as M16
+    _set_aside = {'guests', 'nitrosonium'} & {
+        x.strip() for x in str(struct.get('near_contact_ions')).split(';')}
     # ... and by the size of the two atoms, whatever the shell Eir gave it. N-O
     # is left to the floor above: a nitrosyl's bond is often refined short.
     if (_tog is not None and np.isfinite(_tog) and _pgrm_has_value(_tto)
@@ -578,6 +609,19 @@ def classify_site(row, struct):
         if _tog < _cf:
             return ('G1', 'contact_below_physical_floor',
                     f'shortest contact {_tog:.3f} A, floor {_cf} A')
+        # #120: see SHORTEST_OF_ALL
+        if (_tto == SHORTEST_OF_ALL and row.get('element') != 'N'
+                and _pgrm_is_true(row.get('is_dominant_species'))
+                and _pgrm_f(row.get('occupancy'), 1.0)
+                >= SHORTEST_OF_ALL_FILLED - 1e-9):
+            _all = shortest_measured(row.get('element'), _tto,
+                                     sample=SHORTEST_OF_ALL_SAMPLE)
+            if _all and _tog < IMPLAUSIBLE_MIN_RATIO * _all:
+                return ('G6', 'contact_below_any_measured',
+                        f'{row.get("element")}-{_tto} {_tog:.3f} A against '
+                        f'{_all:.3f} A, the shortest measured for '
+                        f'{row.get("element")} at any valence and '
+                        f'coordination, a ratio of {_tog / _all:.3f}')
     # v2.0.22 (4.1): the measured impossibility. G1 above says a contact is
     # not a bond on an absolute floor that needs no parameters and no table.
     # This says a contact is shorter than anything ever OBSERVED for this exact
@@ -591,7 +635,7 @@ def classify_site(row, struct):
     # the site's main species. Output from before #102 has no such column,
     # and is judged on its shortest contact.
     _untested = None                                                 # #110
-    _never = _minor = _shortish = _few = None
+    _never = _minor = _shortish = _few = _small = None
     _alt = row.get('shortest_bond_alternative')
     _g6d = _pgrm_f(row.get('min_bond_length'))
     if (_blr == _blr and _blr < MEASURED_MIN_RATIO
@@ -615,7 +659,7 @@ def classify_site(row, struct):
             # any valence measured, and the model puts both ends there often
             # enough. A vanadyl's V=O is not wrong for being written V(3+)
             _bm = _pgrm_f(row.get('bl_expected_min'))
-            if ((_g6d if _tog is None else _tog)
+            if (not _loose and (_g6d if _tog is None else _tog)
                     < IMPLAUSIBLE_MIN_RATIO * min(_bm, _least(row, 'min') or _bm)):
                 return ('G6', 'contact_below_measured_minimum', _g6)
             _shortish = _g6
@@ -634,10 +678,11 @@ def classify_site(row, struct):
             not in ('high_P', 'high_T_high_P')):       # heat shortens no bond
         _lm = _least(row, 'mean')
         if _lm and _mb < IMPLAUSIBLE_MEAN_RATIO * _lm:
-            return ('G6', 'polyhedron_below_measured_size',
-                    f'{row.get("element")} at CN {int(cn)}: mean bond '
-                    f'{_mb:.3f} A against a measured mean of {_lm:.3f} A, a '
-                    f'ratio of {_mb / _lm:.3f}')
+            _small = (f'{row.get("element")} at CN {int(cn)}: mean bond '
+                      f'{_mb:.3f} A against a measured mean of {_lm:.3f} A, a '
+                      f'ratio of {_mb / _lm:.3f}')
+            if not _loose:
+                return ('G6', 'polyhedron_below_measured_size', _small)
     if cn == 0 or str(row.get('cn_fault')) == 'no_shell_found':
         return 'G3', 'no_coordination_shell', 'no neighbour within the search radius'
     if row.get('proposed_shift') not in (None, '') and pd.notna(row.get('proposed_shift')):
@@ -749,7 +794,8 @@ def classify_site(row, struct):
         _acp = struct.get('anion_close_pairs')                       # #94
         return ('G2', 'anion_packing_impossible',
                 f'shortest anion-anion {aa:.3f} A, floor {_PGRM_ANION_FLOOR} A'
-                f' ({ANION_ANION_HARD} A between N, O and F)'
+                f' ({ANION_ANION_HARD} A between N, O and F, or '
+                f'{ANION_ANION_SQUEEZED} A on a small or over-bonded cation)'
                 + (f'; {_acp}' if _pgrm_has_value(_acp) else ''))
     # v2.0.46: the floor depends on the pair (MONOVALENT_PAIR_MIN), so the
     # scan's verdict is read, with the contact that decided it. Results from
@@ -842,8 +888,9 @@ def classify_site(row, struct):
         return ('R4', 'no_index',
                 str(struct.get('gii_recommended') or 'the recommended index')
                 + ' has no value for this structure'
-                + (f': {_rare}, and the model fills both positions in less '
-                   f'than 30% of cells' if _rare else ''))
+                + (f': {_rare}' + ('' if _set_aside else
+                   ', and the model fills both positions in less than 30% of '
+                   'cells') if _rare else ''))
 
     # v2.0.47: R6. CELL 7 could not rebuild this structure's index from its
     # own site table (_index_check_failed), so the exported index and the
@@ -887,6 +934,8 @@ def classify_site(row, struct):
     # M codes: each says which site and how far out it is
     if _shortish:
         return ('M8', 'contact_short_of_measured', _shortish)
+    if _small:                                                       # #120
+        return ('M8', 'loose_ion_at_short_distances', _small)
     if _few:
         return ('M17', 'coordination_incomplete', _few)
 
@@ -916,7 +965,7 @@ def classify_site(row, struct):
                 _never + '; the model never fills both, so this is not a '
                 'bond, though the sum counts it')
     # #116: G1's contact, between positions rarely filled together
-    if _rare:
+    if _rare and not _set_aside:
         return ('M11', 'contact_rarely_together',
                 _rare + '; the model fills both positions in less than 30% '
                 'of cells')
@@ -931,6 +980,16 @@ def classify_site(row, struct):
     if _pgrm_has_value(_nrc):
         _nri = [x.strip() for x in
                 str(struct.get('near_contact_ions')).split(';')]
+        if _nri == ['one atom']:                                     # #120
+            return ('M12', 'off_special_position', str(_nrc).strip()
+                    + '; images of one atom this close are read as one')
+        if 'guests' in _nri:                                         # #120
+            return ('M16', 'guest_contact', str(_nrc).strip()
+                    + '; at least one is water, ammonium or a loose cation, '
+                    'and the compound stands without it')
+        if 'nitrosonium' in _nri:                                    # #120
+            return ('M16', 'nitrosonium_short', str(_nrc).strip()
+                    + '; a nitrosonium ion, whose bond is 1.06 A')
         if 'cations' in _nri:
             return ('M16', 'cations_close', str(_nrc).strip())
         if 'anions at a bond length' in _nri:                        # #116
@@ -1666,8 +1725,8 @@ def VALIDATE_GATES(verbose=True):
         dict(min_bond_length=1.0, contact_above_floor=False,
              min_bond_together=1.0))]
     _p22 = [anion_pair_verdict(*q) for q in (
-        ('O', 'O', 1.05), ('O', 'O', 1.47), ('O', 'O', 1.63),
-        ('O', 'O', 1.80), ('O', 'F', 2.25), ('N', 'O', 1.24),
+        ('O', 'O', 1.00), ('O', 'O', 1.47), ('O', 'O', 1.63),
+        ('O', 'O', 2.05), ('O', 'F', 2.15), ('N', 'O', 1.24),
         ('S', 'S', 2.05), ('Cl', 'Cl', 2.25), ('H', 'H', 1.6))]
     report('22. G1, G2, G6 condemn only the physically implausible',
            [r[0] for r in _r22] == ['M8', 'M8', 'G6', 'M11', 'G1']
@@ -1687,6 +1746,29 @@ def VALIDATE_GATES(verbose=True):
     report('23. G6: a polyhedron far below its measured size',
            [r == 'polyhedron_below_measured_size' for r in _m22]
            == [True, False, False, False], f'{_m22}')
+
+    # #120. A bond to oxygen 15% shorter than any measured for the element is
+    # condemned whatever the sample, at a site's main species alone; a contact
+    # the scan set aside as a guest's is M16, and so is a nitrosonium ion's
+    _s24 = dict(_e15, element='Ga', valence=3, cn=3, bl_tier=4,
+                bvs_valence_source='cif_per_atom', is_dominant_species=True,
+                occupancy=1.0, min_bond_length=1.47, min_bond_together=1.47,
+                min_bond_together_to='O')
+    _k24 = dict(_s24, element='K', valence=1, min_bond_length=1.0,
+                contact_above_floor=False, min_bond_together=2.8)
+    _q24 = [classify_site(*x)[1] for x in (
+        (_s24, _g15), (dict(_s24, min_bond_together=1.60), _g15),
+        (dict(_s24, occupancy=0.3), _g15),
+        (dict(_s24, is_dominant_species=False), _g15),
+        (_k24, dict(_g15, near_contact='K1-O9 1.000 A, limit 2.10 A',
+                    near_contact_ions='guests')),
+        (_k24, dict(_g15, near_contact='N1-O9 0.950 A, limit 1.05 A',
+                    near_contact_ions='nitrosonium')), (_k24, _g15))]
+    report('24. G6: shorter than any bond measured; M16: a guest is no clash',
+           [x == 'contact_below_any_measured' for x in _q24[:4]]
+           == [True, False, False, False]
+           and _q24[4:] == ['guest_contact', 'nitrosonium_short',
+                            'contact_rarely_together'], f'{_q24}')
 
     ok = all(results)
     if verbose:
@@ -2359,20 +2441,20 @@ def VALIDATE_PARSING(verbose=True):
     _case(44, 'a mixed site summing to one is not over-filled', _t44)
 
     def _t45():
-        # over by 0.06: within 3 standard uncertainties of refined values,
-        # beyond rounding of fixed ones; over by 0.03, fixed, is a slip (#102)
+        # over by 0.32: within 3 standard uncertainties of refined values,
+        # beyond rounding of fixed ones; over by 0.16, fixed, is a slip (#120)
         ok, e1 = _po(_parsing_run(_mgo([('Mg1', 'Mg2+', 0, 0, 0, '0.90(2)'),
-                                        ('Ca1', 'Ca2+', 0, 0, 0, '0.16(2)'), _o49])))
+                                        ('Ca1', 'Ca2+', 0, 0, 0, '0.42(11)'), _o49])))
         bad, e2 = _po(_parsing_run(_mgo([('Mg1', 'Mg2+', 0, 0, 0, 0.90),
-                                         ('Ca1', 'Ca2+', 0, 0, 0, 0.16), _o49])))
+                                         ('Ca1', 'Ca2+', 0, 0, 0, 0.42), _o49])))
         _sl = _parsing_run(_mgo([('Mg1', 'Mg2+', 0, 0, 0, 0.90),
-                                 ('Ca1', 'Ca2+', 0, 0, 0, 0.13), _o49]))
+                                 ('Ca1', 'Ca2+', 0, 0, 0, 0.26), _o49]))
         slip, e3 = _po(_sl)
         return (ok is None and bad == 'G5' and 'against at most 1.020' in e2
-                and slip is None and 'total occupancy 1.030' in str(_sl.get('occupancy_slip')),
-                f'refined {ok}: {e1}; fixed {bad}: {e2}; by 0.03 {slip}, '
+                and slip is None and 'total occupancy 1.160' in str(_sl.get('occupancy_slip')),
+                f'refined {ok}: {e1}; fixed {bad}: {e2}; by 0.16 {slip}, '
                 f'slip: {_sl.get("occupancy_slip")}')
-    _case(45, 'over by 0.06: within 3 esd of refined values, beyond fixed rounding; 0.03 a slip', _t45)
+    _case(45, 'over by 0.32: within 3 esd of refined values, beyond fixed rounding; 0.16 a slip', _t45)
 
     # ---- v2.0.49: a dopant on a mobile ion's position (#50) ----------------
     def _dop(r):
