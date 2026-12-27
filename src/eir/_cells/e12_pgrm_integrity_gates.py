@@ -97,8 +97,11 @@ IMPLAUSIBLE_MIN_RATIO = 0.85
 # coordination and whatever the sample. That is the hardest test to fail, so
 # it needs neither a valence nor a coordination number to be right. It is asked
 # of a site's main species, at SHORTEST_OF_ALL_FILLED or more, and not of N,
-# whose oxides go shorter than its oxoanions. Asked of oxygen alone: of the
-# ligands in Gagne's surveys it is the one with every element.
+# whose oxides go shorter than its oxoanions. Nor is it asked where all of
+# Gagne's data for the element rest on fewer than SHORTEST_OF_ALL_SAMPLE
+# polyhedra: Am, Cm and Tc. His one americium is Am(3+), and an americyl
+# Am=O of 1.8 A would be condemned by it. Asked of oxygen alone, the ligand
+# he has for nearly every element.
 #
 # On three samples of 2,000 COD entries it condemns nine entries that
 # describe something impossible and that Eir did not expunge, and two that it
@@ -107,6 +110,7 @@ IMPLAUSIBLE_MIN_RATIO = 0.85
 # sound entries: vanadyls and uranyls whose valence Eir assumed.
 SHORTEST_OF_ALL = 'O'
 SHORTEST_OF_ALL_FILLED = 0.50
+SHORTEST_OF_ALL_SAMPLE = 10             # polyhedra
 # ... AND WHERE EVERY BOND IS TOO SHORT. One bond at 0.85 to 0.90 of the
 # shortest measured may be an average's; six of them are a cell or a coordinate
 # that is wrong. MgO in a cell of 3.30 A for 4.21 A, half its volume, has a
@@ -610,7 +614,8 @@ def classify_site(row, struct):
                 and _pgrm_is_true(row.get('is_dominant_species'))
                 and _pgrm_f(row.get('occupancy'), 1.0)
                 >= SHORTEST_OF_ALL_FILLED - 1e-9):
-            _all = shortest_measured(row.get('element'), _tto)
+            _all = shortest_measured(row.get('element'), _tto,
+                                     sample=SHORTEST_OF_ALL_SAMPLE)
             if _all and _tog < IMPLAUSIBLE_MIN_RATIO * _all:
                 return ('G6', 'contact_below_any_measured',
                         f'{row.get("element")}-{_tto} {_tog:.3f} A against '

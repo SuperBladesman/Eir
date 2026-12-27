@@ -1761,7 +1761,8 @@ def _origin_not_stated(block, cif_path):
                 return v
         return ''
     name = _said('_space_group_name_H-M_alt', '_symmetry_space_group_name_H-M')
-    if (_said('_space_group_name_Hall', '_symmetry_space_group_name_Hall')
+    if (_said('_space_group_name_Hall', '_symmetry_space_group_name_Hall',
+              '_space_group_IT_coordinate_system_code')
             or ':' in name or name.upper().endswith((' S', ' Z'))):
         return ''
     st = load_structure(cif_path)

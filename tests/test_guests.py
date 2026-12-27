@@ -108,6 +108,49 @@ def test_a_crystal_of_guests_alone_is_not_excused(tmp_path):
     assert (r.tier, r.code) == ('EXPUNGE', 'G2'), (r.code, r.evidence)
 
 
+# Sound structures with one atom moved, from an independent check of #120. The
+# moved oxygen has no bond where it lands, so it looks like a water.
+R90 = (90, 90, 90)
+K2SO4 = [('K1', 'K1+', .6745, .4107, .25, 1), ('K2', 'K1+', .9888, .7082, .25, 1),
+         ('S1', 'S6+', .2331, .4196, .25, 1), ('O1', 'O2-', .0377, .4159, .25, 1),
+         ('O2', 'O2-', .42793, .73726, .25, 1), ('O3', 'O2-', .3012, .3521, .0417, 1)]
+GYPSUM = [('Ca1', 'Ca2+', .5, .0797, .25, 1), ('S1', 'S6+', 0, .0773, .75, 1),
+          ('O1', 'O2-', .3796, .2150, .4588, 1), ('O2', 'O2-', .7582, .0222, .6671, 1),
+          ('Ow', 'O2-', .3796, .1824, .4588, 1)]
+K2UO4 = [('K1', 'K1+', 0, 0, .4863, 1), ('U1', 'U6+', 0, 0, 0, 1),
+         ('O1', 'O2-', 0, .5, 0, 1), ('O2', 'O2-', 0, 0, .145, 1)]
+MOVED = {
+    # O2 of the sulfate 0.71 A from K2, 3 O left on S
+    'K2SO4': ((7.476, 10.071, 5.763) + R90, 'P n a m', K2SO4, [('K1+', 1), ('S6+', 6)]),
+    # O1 of the sulfate 0.50 A from the water, 2 O left on S
+    'gypsum': ((6.284, 15.2, 6.523, 90, 127.41, 90), 'C 1 2/c 1', GYPSUM, [('Ca2+', 2), ('S6+', 6)]),
+    # the potassiums 0.36 A apart; the uranyl oxygens are no waters
+    'K2UO4': ((4.335, 4.335, 13.13) + R90, 'I 4/m m m', K2UO4, [('K1+', 1), ('U6+', 6)]),
+    # the nitrate's oxygen gone from its nitrogen
+    'NaNO3': ((5.07, 5.07, 16.82, 90, 90, 120), 'R -3 c',
+              [('Na1', 'Na1+', 0, 0, 0, 1), ('N1', 'N5+', 0, 0, .25, 1), ('O1', 'O2-', .494, 0, .25, 1)],
+              [('Na1+', 1), ('N5+', 5)])}
+
+
+@pytest.mark.parametrize('name', MOVED)
+def test_a_misplaced_atom_of_the_compound_is_no_guest(tmp_path, name):
+    cell, sg, s, q = MOVED[name]
+    r = run(tmp_path, cif('m', cell, sg, s, q + [('O2-', -2)]), name=name + '.cif')
+    assert r.tier == 'EXPUNGE', (r.code, r.evidence)
+
+
+def test_sound_gypsum_is_accepted(tmp_path):
+    cell, sg, s, q = MOVED['gypsum']
+    sound = [x if x[0] != 'O1' else ('O1', 'O2-', .9632, .1319, .5505, 1) for x in s]
+    r = run(tmp_path, cif('g', cell, sg, sound, q + [('O2-', -2)]), name='g.cif')
+    assert r.tier.startswith('ACCEPT'), (r.code, r.evidence)
+
+
+def test_the_smallest_coordination_measured():
+    assert E.smallest_measured_cn('S', 'O', 6) == 4
+    assert E.smallest_measured_cn('Xx', 'O') is None
+
+
 # ---- a position two species share --------------------------------------------
 def shared(cs, o):
     # Mo at 0.5, 1.91 A from a position that Cs and O fill between them (after
@@ -127,6 +170,16 @@ def test_a_neighbour_can_be_there_with_the_other_species(tmp_path):
     assert (r.tier, r.code) == ('EXPUNGE', 'G5'), (r.code, r.evidence)
 
 
+@pytest.mark.parametrize('d', [1.0, 0.6])
+def test_a_neighbour_too_close_to_both_species_meets_both(tmp_path, d):
+    # Mo 0.8 beside Cs 0.45 and O 0.45: 1.70 of three atoms, one at a time
+    t = shared(0.45, 0.45).replace('0.65 0.5 0.5 0.5', '0.65 0.5 0.5 0.8')
+    assert '0.5 0.8' in t
+    t = t.replace('0.835 ', f'{0.65 + d / 10.32:.5f} ')
+    r = run(tmp_path, t)
+    assert r.tier == 'EXPUNGE', (r.code, r.evidence)
+
+
 # ---- an atom just off its special position -----------------------------------
 @pytest.mark.parametrize('off, tier', [(0.015, 'FLAG'), (0.30, 'EXPUNGE')])
 def test_an_atom_off_its_mirror_by_a_hair_is_one_atom(tmp_path, off, tier):
@@ -137,6 +190,14 @@ def test_an_atom_off_its_mirror_by_a_hair_is_one_atom(tmp_path, off, tier):
                           [('Sn4+', 4), ('O2-', -2)]))
     assert r.tier == tier, (r.code, r.evidence)
     assert tier == 'EXPUNGE' or (r.code == 'M12' and 'O1-O1 0.030 A' in r.evidence), (r.code, r.evidence)
+
+
+def test_a_hydrogen_off_its_axis_is_not_an_atom_off_its_position(tmp_path):
+    # Ca(OH)2 with H at 0.3346, 0.6667 for 1/3, 2/3
+    r = run(tmp_path, cif('caoh', (3.589, 3.589, 4.911, 90, 90, 120), 'P -3 m 1',
+                          [('Ca1', 'Ca2+', 0, 0, 0, 1), ('O1', 'O2-', '0.33333', '0.66667', .2341, 1),
+                           ('H1', 'H1+', .3346, .6667, .4248, 1)], [('Ca2+', 2), ('O2-', -2), ('H1+', 1)]))
+    assert r.tier.startswith('ACCEPT'), (r.code, r.evidence)
 
 
 # ---- bonds the windows missed ------------------------------------------------
@@ -151,11 +212,33 @@ def side_on(el, q, d, m_o=2.32):
 
 @pytest.mark.parametrize('el, q, d, tier', [
     ('U', 6, 1.77, 'FLAG'), ('U', 6, 1.97, 'FLAG'), ('U', 6, 2.05, 'EXPUNGE'),
-    ('Ti', 4, 1.77, 'EXPUNGE'), ('U', 6, 0.90, 'EXPUNGE')])
+    ('Ti', 4, 1.77, 'EXPUNGE'), ('Ti', 4, 1.10, 'EXPUNGE'), ('U', 6, 0.90, 'EXPUNGE')])
 def test_a_stretched_peroxide_is_one_only_on_an_actinide(tmp_path, el, q, d, tier):
     r = run(tmp_path, side_on(el, q, d))
     assert (r.tier == 'EXPUNGE') is (tier == 'EXPUNGE'), (r.code, r.evidence)
     assert not r.tier.startswith('ACCEPT'), (r.code, r.evidence)
+
+
+def test_a_fluorite_in_a_small_cell_holds_no_peroxide(tmp_path):
+    # UO2 with a = 4.0 A for 5.47: each oxygen has six others at 2.00 A
+    r = run(tmp_path, cif('uo2', (4.0,) * 3 + R90, 'F m -3 m',
+                          [('U1', 'U4+', 0, 0, 0, 1), ('O1', 'O2-', .25, .25, .25, 1)],
+                          [('U4+', 4), ('O2-', -2)]))
+    assert r.tier == 'EXPUNGE', (r.code, r.evidence)
+
+
+@pytest.mark.parametrize('d_f, tier', [(2.45, 'FLAG'), (2.10, 'EXPUNGE')])
+def test_a_dioxygenyl_is_bonded_to_nothing_else(tmp_path, d_f, tier):
+    # O-O of 1.08 A in a fluoride, the nearest fluorine 2.45 A away as in
+    # COD 1510147, or 2.10
+    a = 9.0
+    m = 1.88 / a
+    s = [('Nb1', 'Nb', 0, 0, 0, 1)] + [(f'F{k}', 'F', *p, 1) for k, p in enumerate(
+        ((m, 0, 0), (-m, 0, 0), (0, m, 0), (0, -m, 0), (0, 0, m), (0, 0, -m)), 1)]
+    s += [('O1', 'O', .5, .5, .5, 1), ('O2', 'O', .5, round(.5 + 1.08 / a, 5), .5, 1),
+          ('F7', 'F', .5, round(.5 - d_f / a, 5), .5, 1)]
+    r = run(tmp_path, cif('o2', (a,) * 3 + R90, 'P 1', s))
+    assert (r.tier == 'EXPUNGE') is (tier == 'EXPUNGE'), (r.code, r.evidence)
 
 
 def nitrosonium(d, extra=()):
@@ -219,9 +302,22 @@ def test_a_bond_shorter_than_any_measured_is_condemned(tmp_path):
 
 
 def test_the_element_is_judged_not_the_valence(tmp_path):
-    # a vanadyl written V(3+) keeps its V=O of 1.60 A: V(5+) has 1.57
+    # a vanadyl written V(3+) keeps its V=O of 1.60 A: V(5+) has 1.551
     assert E.shortest_measured('V', 'O') < 1.62 < E.shortest_measured('V', 'O', max)
     assert E.shortest_measured('Xx', 'O') is None
+
+
+def test_an_element_measured_once_condemns_nothing(tmp_path):
+    # KAmO2F2: americyl Am=O of 1.8 A; Gagne's one americium is Am(3+) at 2.47
+    assert E.shortest_measured('Am', 'O') > 2.4
+    assert E.shortest_measured('Am', 'O', sample=E.SHORTEST_OF_ALL_SAMPLE) is None
+    assert E.shortest_measured('Rh', 'O', sample=E.SHORTEST_OF_ALL_SAMPLE) is not None
+    a, z = 4.0, 1.80 / 13.0
+    r = run(tmp_path, cif('am', (a, a, 13.0) + R90, 'I 4/m m m',
+                          [('Am1', 'Am6+', 0, 0, 0, 1), ('O1', 'O2-', 0, 0, round(z, 5), 1),
+                           ('O2', 'O2-', 0, .5, 0, 1), ('K1', 'K1+', 0, 0, .36, 1)],
+                          [('Am6+', 6), ('K1+', 1), ('O2-', -2)]))
+    assert r.reason != 'contact_below_any_measured', (r.code, r.evidence)
 
 
 # ---- shifts ------------------------------------------------------------------
@@ -259,3 +355,15 @@ def test_a_stated_origin_is_taken_at_its_word(tmp_path):
     texts = [anatase(o).replace("'I 41/a m d'", f"'I 41/a m d :{3 - o}'") for o in (1, 2)]
     tiers = [run(tmp_path, t, name=f's{k}.cif').tier for k, t in enumerate(texts)]
     assert tiers == ['EXPUNGE', 'EXPUNGE'], tiers
+
+
+def test_a_coordinate_system_code_states_the_origin(tmp_path):
+    line = "_space_group_IT_coordinate_system_code '{}'\n"
+    out = []
+    for o in (1, 2):
+        t = anatase(o)
+        k = t.index('_cell_length_a')
+        r = run(tmp_path, t[:k] + line.format(3 - o) + t[k:], name=f'c{o}.cif')
+        out.append((r.tier, r.code))
+    # a file that states an origin and is wrong is no longer excused by #119
+    assert all('has two origins' not in str(x) for x in out) and ('EXPUNGE' in dict(out)), out

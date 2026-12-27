@@ -10,17 +10,17 @@ Every surviving version of Eir, newest first, with UK dates. Each released versi
 
 Now FLAG, where they were EXPUNGE:
 
-- **Guests.** Water, ammonium or a loose cation too close to another guest, or to an anion of the compound, is M16 (`guest_contact`). A guest is found by what holds it: an O or N with no bond but to hydrogen and to ions that hold it by charge alone, and under 0.5 v.u. from those; and, where there are such atoms, the alkali metals, the alkaline earths, Tl and Ag. A guest on one of the compound's own cations is still a clash, and so is one in a crystal that has no compound to hold it (`GUEST_BOND_SUM_MAX` and the constants beside it).
+- **Guests.** Water, ammonium or a loose cation too close to another guest, or to an anion of the compound, is M16 (`guest_contact`). A guest is found by what holds it: an O or N with no bond but to hydrogen and to ions that hold it by charge alone, and under 0.5 v.u. from those; and, where there are such atoms, the alkali metals, Tl and Ag, and an alkaline earth on a position it does not fill. A guest on one of the compound's own cations is still a clash. A crystal is taken to have no guests where nothing holds them, where they are more than 30% of the atoms, or where a cation of the compound has lost a ligand, since the "water" may then be that ligand (`GUEST_BOND_SUM_MAX` and the constants beside it).
 - **O–O of 2.10 to 2.20 Å.** `ANION_ANION_HARD` is 2.10 Å. ICSD 85235 (TbCrO₃, O–O 2.19 Å, GII 0.005), Eir's standing example of a fault the GII cannot see, moves from EXPUNGE to FLAG with it.
-- **Positions over-filled by less than 30%** are M11, `occupancies_slightly_over`, as pairs of positions have been since #116 (`POSITION_OVERFILL_HARD`).
-- **A neighbour that meets only one of two species on a position.** N at 0.5 beside a position of Cu 0.5 and N 0.5 can always be there with the Cu. The packing scan now totals cations with cations and anions with anions.
+- **Positions over-filled by less than 30%**, and a water or loose ion by any amount, are M11, `occupancies_slightly_over`, as pairs of positions have been since #116 (`POSITION_OVERFILL_HARD`).
+- **A neighbour that meets only one of two species on a position.** N at 0.5 beside a position of Cu 0.5 and N 0.5 can always be there with the Cu. The packing scan now counts, at each position, only what is too close to the neighbour in question.
 - **One atom written 0.02 to 0.05 Å from its own image** is one atom (M12, `off_special_position`), not two that clash.
-- **Bonds read as clashes:** O₂⁺ (O–O from 1.05 Å); two oxygens up to 2.00 Å apart on one actinide, a peroxide badly placed; NO⁺ refined at 0.85 to 1.05 Å (M16, `nitrosonium_short`); and the long bonds of an iodate or bromate whose file gives no charges.
+- **Bonds read as clashes:** O₂⁺ (O–O from 1.05 Å); two oxygens up to 2.00 Å apart on one actinide, each with no other so close, a peroxide badly placed; NO⁺ refined at 0.85 to 1.05 Å (M16, `nitrosonium_short`); and the long bonds of an iodate or bromate whose file gives no charges.
 
 Now EXPUNGE, where they were not:
 
-- **A bond to oxygen more than 15% shorter than any measured for the element,** at any valence and coordination (G6, `contact_below_any_measured`). G6 needed 50 measured polyhedra of the same ion at the same coordination, so a wrong coordinate that gave the site an unusual coordination hid itself: Ga–O of 1.47 Å in COD 1010583, whose coordinates are given for another origin than the one the file states.
-- **One label with an occupancy of 1.30 or more** (#118). MgO with two oxygens on each site was ACCEPT.
+- **A bond to oxygen more than 15% shorter than any measured for the element,** at any valence and coordination (G6, `contact_below_any_measured`). It is not asked of Am, Cm or Tc, whose data rest on fewer than ten polyhedra. G6 needed 50 measured polyhedra of the same ion at the same coordination, so a wrong coordinate that gave the site an unusual coordination hid itself: Ga–O of 1.47 Å in COD 1010583, whose coordinates are given for another origin than the one the file states.
+- **One label with an occupancy of 1.30 or more** (#118). MgO with two oxygens on each site was ACCEPT. A single label from 1.02 to 1.30 is FLAG (M11).
 
 Also:
 
